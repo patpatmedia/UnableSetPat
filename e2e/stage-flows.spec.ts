@@ -384,3 +384,44 @@ test('Probemodus Live: Section-Notiz landet in der Section, in der der Editor ge
   await page.getByTestId('tab-settings').click();
   await page.getByTestId('rehearsal-toggle').uncheck();
 });
+
+test('Probemodus: ⟳ in der Performance-Ansicht sendet refreshLocators', async ({ page }) => {
+  const sent: string[] = [];
+  page.on('websocket', (ws) => {
+    ws.on('framesent', (frame) => sent.push(String(frame.payload)));
+  });
+  await page.goto('/');
+  await page.getByTestId('tab-performance').click();
+
+  // Ohne Probemodus kein Button
+  await expect(page.getByTestId('performance-refresh-locators')).toHaveCount(0);
+
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').check();
+  await page.getByTestId('tab-performance').click();
+
+  const button = page.getByTestId('performance-refresh-locators');
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute('aria-label', 'Locators neu laden');
+
+  const before = sent.length;
+  await button.click();
+  await expect
+    .poll(() => sent.slice(before).filter((payload) => payload.includes('"refreshLocators"')).length)
+    .toBe(1);
+
+  // Auch im Bearbeiten-Modus geht der Refresh raus (nur Lesen)
+  await page.getByTestId('rehearsal-mode-edit').click();
+  await expect(page.getByTestId('rehearsal-edit-hint')).toBeVisible();
+  const beforeEdit = sent.length;
+  await button.click();
+  await expect
+    .poll(() => sent.slice(beforeEdit).filter((payload) => payload.includes('"refreshLocators"')).length)
+    .toBe(1);
+  await page.getByTestId('rehearsal-mode-live').click();
+
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').uncheck();
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('performance-refresh-locators')).toHaveCount(0);
+});

@@ -447,7 +447,24 @@ function ModeSwitch({ mode, onChange }: { mode: PlaybackMode; onChange: (mode: P
           Klicks springen nicht in Ableton – nur Play, Stop und Continue steuern weiter.
         </p>
       ) : null}
+      <RefreshLocatorsButton />
     </div>
+  );
+}
+
+/** Probemodus: kleines ⟳ rechts in der Modus-Zeile – liest die Ableton-Locators (inkl. SONG END) neu ein. */
+function RefreshLocatorsButton() {
+  return (
+    <button
+      type="button"
+      onClick={() => send({ type: 'refreshLocators' })}
+      aria-label="Locators neu laden"
+      title="Locators neu laden"
+      data-testid="performance-refresh-locators"
+      className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-full text-lg text-stage-muted hover:bg-stage-surface-2 hover:text-stage-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-accent"
+    >
+      <span aria-hidden="true">⟳</span>
+    </button>
   );
 }
 
