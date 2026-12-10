@@ -1,0 +1,517 @@
+/**
+ * Chord charts ("E-Sheets" as data): beat-by-beat chords per song section,
+ * plus the pure timing/layout logic for the horizontally scrolling chord
+ * strip. No I/O here — the host reads the files, the client renders.
+ *
+ * Files live in `<sheets-dir>/chords/<song-slug>.chords.json` (see
+ * `chordFileSlug`). All beat values are Ableton beats (quarter notes), like
+ * everywhere else in the app.
+ */
+
+import { quarterBeatsPerBar } from './beats.js';
+import { compactName } from './sheets.js';
+import type { Song } from './types.js';
+
+// ---------------------------------------------------------------------------
+// Schema
+// ---------------------------------------------------------------------------
+
+export const CHORD_CHART_VERSION = 1;
+
+/** One chord change. `beat` is relative to the section start (quarter-note beats, fractional allowed). */
+export interface ChordEntry {
+  beat: number;
+  chord: string;
+}
+
+export interface ChordSection {
+  /** Section name, ideally the same as the section locator in Live (`Verse 1`, `Chorus`). */
+  name: string;
+  /** Section length in quarter-note beats (computed from `bars` if the file only gives bars). */
+  lengthBeats: number;
+  /** Bars as written in the file (informational). */
+  bars?: number;
+  /** Chord changes, sorted by `beat`. May be empty (e.g. a drum break). */
+  chords: ChordEntry[];
+}
+
+export interface ChordChart {
+  version: 1;
+  /** Song title as in the setlist/Live locator; used for matching. */
+  song: string;
+  /** Optional exact song id (`slug@startBeat`) — wins over the title when present. */
+  songId?: string;
+  key?: string;
+  timeSig: [number, number];
+  /** Optional source note, e.g. the PDF file name the chart was transcribed from. */
+  source?: string;
+  sections: ChordSection[];
+}
+
+/** A chart as served by the host (`GET /api/chords`). */
+export interface ChordChartFile {
+  /** File name inside the chords folder, e.g. `neonlicht.chords.json`. */
+  file: string;
+  chart: ChordChart;
+}
+
+export const CHORD_FILE_SUFFIX = '.chords.json';
+
+/**
+ * File slug for a song title: lower case, accents removed, runs of other
+ * characters become `-`. `Wie schön du bist` → `wie-schon-du-bist`.
+ */
+export function chordFileSlug(title: string): string {
+  return title
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/ß/g, 'ss')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** Only plain `<slug>.chords.json` names (no hidden files, no path parts). */
+export function isChordFileName(name: string): boolean {
+  return /^[a-z0-9][a-z0-9._-]*\.chords\.json$/i.test(name) && name.length <= 255 && !name.includes('..');
+}
+
+/**
+ * Chord spelling: root `A`–`G` with optional `#`/`b`, any quality/extension
+ * without spaces or slashes (`m7`, `maj7`, `sus4`, `7(b9)`, `dim`, `°`),
+ * optional slash bass (`F/A`). `N.C.` = no chord. German `H` is rejected —
+ * write `B` (and `Bb` for German `B`) so all charts read the same.
+ */
+const CHORD_PATTERN = /^(?:N\.?C\.?|[A-G][#b]?[A-Za-z0-9#+°ø()\-,]*(?:\/[A-G][#b]?)?)$/;
+
+export function isValidChordSymbol(chord: string): boolean {
+  return CHORD_PATTERN.test(chord);
+}
+
+export type ChordChartResult =
+  | { ok: true; chart: ChordChart; warnings: string[] }
+  | { ok: false; errors: string[]; warnings: string[] };
+
+const EPSILON = 1e-6;
+
+function isPositiveNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+/**
+ * Validates parsed JSON and returns a normalized chart (beats computed from
+ * bars, chords sorted) or readable errors. Pure — callers do the reading.
+ */
+export function parseChordChart(input: unknown): ChordChartResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return { ok: false, errors: ['Top level must be a JSON object'], warnings };
+  }
+  const raw = input as Record<string, unknown>;
+
+  if (raw.version !== undefined && raw.version !== CHORD_CHART_VERSION) {
+    errors.push(`version: expected ${CHORD_CHART_VERSION}, got ${JSON.stringify(raw.version)}`);
+  }
+  const song = typeof raw.song === 'string' ? raw.song.trim() : '';
+  if (!song) errors.push('song: required, non-empty string (song title as in the setlist)');
+  if (raw.songId !== undefined && typeof raw.songId !== 'string') errors.push('songId: must be a string');
+  if (raw.key !== undefined && typeof raw.key !== 'string') errors.push('key: must be a string');
+  if (raw.source !== undefined && typeof raw.source !== 'string') errors.push('source: must be a string');
+
+  let timeSig: [number, number] = [4, 4];
+  if (raw.timeSig !== undefined) {
+    const ts = raw.timeSig;
+    if (
+      Array.isArray(ts) &&
+      ts.length === 2 &&
+      Number.isInteger(ts[0]) &&
+      Number.isInteger(ts[1]) &&
+      (ts[0] as number) > 0 &&
+      [1, 2, 4, 8, 16].includes(ts[1] as number)
+    ) {
+      timeSig = [ts[0] as number, ts[1] as number];
+    } else {
+      errors.push(`timeSig: expected [numerator, denominator] like [4, 4] or [6, 8], got ${JSON.stringify(ts)}`);
+    }
+  }
+  const beatsPerBar = quarterBeatsPerBar(timeSig);
+
+  const sections: ChordSection[] = [];
+  if (!Array.isArray(raw.sections) || raw.sections.length === 0) {
+    errors.push('sections: required, non-empty array');
+  } else {
+    raw.sections.forEach((rawSection: unknown, index) => {
+      const where = `sections[${index}]`;
+      if (!rawSection || typeof rawSection !== 'object' || Array.isArray(rawSection)) {
+        errors.push(`${where}: must be an object`);
+        return;
+      }
+      const s = rawSection as Record<string, unknown>;
+      const name = typeof s.name === 'string' ? s.name.trim() : '';
+      const label = name ? `${where} "${name}"` : where;
+      if (!name) errors.push(`${where}.name: required, non-empty string`);
+
+      let lengthBeats: number | undefined;
+      if (s.bars !== undefined && !isPositiveNumber(s.bars)) errors.push(`${label}.bars: must be a positive number`);
+      if (s.lengthBeats !== undefined && !isPositiveNumber(s.lengthBeats)) {
+        errors.push(`${label}.lengthBeats: must be a positive number`);
+      }
+      if (isPositiveNumber(s.bars)) lengthBeats = s.bars * beatsPerBar;
+      if (isPositiveNumber(s.lengthBeats)) {
+        if (lengthBeats !== undefined && Math.abs(lengthBeats - s.lengthBeats) > EPSILON) {
+          errors.push(
+            `${label}: bars (${s.bars as number} × ${beatsPerBar} = ${lengthBeats} beats) and lengthBeats (${s.lengthBeats}) disagree`,
+          );
+        }
+        lengthBeats = s.lengthBeats;
+      }
+      if (s.bars === undefined && s.lengthBeats === undefined) {
+        errors.push(`${label}: needs "bars" or "lengthBeats"`);
+      }
+
+      const chords: ChordEntry[] = [];
+      if (!Array.isArray(s.chords)) {
+        errors.push(`${label}.chords: required array (may be empty)`);
+      } else {
+        s.chords.forEach((rawChord: unknown, chordIndex) => {
+          const at = `${label}.chords[${chordIndex}]`;
+          if (!rawChord || typeof rawChord !== 'object') {
+            errors.push(`${at}: must be an object { "beat": number, "chord": string }`);
+            return;
+          }
+          const c = rawChord as Record<string, unknown>;
+          const beat = c.beat;
+          const chord = typeof c.chord === 'string' ? c.chord.trim() : '';
+          if (typeof beat !== 'number' || !Number.isFinite(beat) || beat < 0) {
+            errors.push(`${at}.beat: must be a number >= 0 (beats from the section start)`);
+            return;
+          }
+          if (lengthBeats !== undefined && beat >= lengthBeats - EPSILON) {
+            errors.push(`${at}.beat: ${beat} is outside the section (length ${lengthBeats} beats)`);
+          }
+          if (!chord) {
+            errors.push(`${at}.chord: required, non-empty string`);
+            return;
+          }
+          if (!isValidChordSymbol(chord)) {
+            errors.push(`${at}.chord: "${chord}" is not a chord symbol like C, Am7, F/A, Bbmaj7, N.C.`);
+          }
+          chords.push({ beat, chord });
+        });
+        for (let i = 1; i < chords.length; i++) {
+          if (chords[i].beat <= chords[i - 1].beat + EPSILON) {
+            errors.push(`${label}.chords: beats must be strictly increasing (${chords[i - 1].beat} then ${chords[i].beat})`);
+            break;
+          }
+        }
+        if (chords.length === 0) warnings.push(`${label}: no chords (shown as an empty section)`);
+      }
+      sections.push({
+        name,
+        lengthBeats: lengthBeats ?? 0,
+        ...(isPositiveNumber(s.bars) ? { bars: s.bars } : {}),
+        chords,
+      });
+    });
+  }
+
+  if (errors.length > 0) return { ok: false, errors, warnings };
+  const chart: ChordChart = {
+    version: 1,
+    song,
+    timeSig,
+    sections,
+    ...(typeof raw.songId === 'string' && raw.songId ? { songId: raw.songId } : {}),
+    ...(typeof raw.key === 'string' && raw.key.trim() ? { key: raw.key.trim() } : {}),
+    ...(typeof raw.source === 'string' && raw.source.trim() ? { source: raw.source.trim() } : {}),
+  };
+  return { ok: true, chart, warnings };
+}
+
+/**
+ * Chart for a song: exact `songId` first, then the title (compact compare,
+ * like sheet matching), then the file slug. Ambiguous title matches → none.
+ */
+export function chordChartForSong(
+  song: Pick<Song, 'id' | 'title'>,
+  files: readonly ChordChartFile[],
+): ChordChart | undefined {
+  const byId = files.find((file) => file.chart.songId === song.id);
+  if (byId) return byId.chart;
+  const title = compactName(song.title);
+  if (!title) return undefined;
+  const byTitle = files.filter((file) => !file.chart.songId && compactName(file.chart.song) === title);
+  if (byTitle.length === 1) return byTitle[0].chart;
+  if (byTitle.length > 1) return undefined;
+  const slug = `${chordFileSlug(song.title)}${CHORD_FILE_SUFFIX}`;
+  return files.find((file) => !file.chart.songId && file.file === slug)?.chart;
+}
+
+// ---------------------------------------------------------------------------
+// Timeline (absolute positions in Live)
+// ---------------------------------------------------------------------------
+
+export interface TimelineChord {
+  chord: string;
+  /** Absolute position in beats. */
+  startBeat: number;
+  /** Until the next chord or the end of its section. */
+  endBeat: number;
+}
+
+export interface TimelineSection {
+  name: string;
+  startBeat: number;
+  lengthBeats: number;
+  chords: TimelineChord[];
+}
+
+function sectionKey(name: string): string {
+  return compactName(name);
+}
+
+/**
+ * Places a chart on the song's arrangement. A chart section takes the start
+ * of the Live section with the same name and occurrence (`Chorus` #2 → the
+ * second `Chorus` locator, even if the chart's previous section is longer
+ * or shorter); unmatched sections follow the previous one. A section that
+ * would run into the next one is cut there.
+ */
+export function buildChordTimeline(
+  song: Pick<Song, 'startBeat' | 'sections'>,
+  chart: ChordChart,
+): TimelineSection[] {
+  const liveSeen = new Map<string, number>();
+  const liveStarts = new Map<string, number>();
+  for (const section of song.sections) {
+    const key = sectionKey(section.name);
+    const occurrence = (liveSeen.get(key) ?? 0) + 1;
+    liveSeen.set(key, occurrence);
+    liveStarts.set(`${key}#${occurrence}`, section.startBeat);
+  }
+
+  const chartSeen = new Map<string, number>();
+  const starts: number[] = [];
+  let cursor = song.startBeat;
+  for (const section of chart.sections) {
+    const key = sectionKey(section.name);
+    const occurrence = (chartSeen.get(key) ?? 0) + 1;
+    chartSeen.set(key, occurrence);
+    const live = liveStarts.get(`${key}#${occurrence}`);
+    // The locator wins (it is what Live plays), as long as it keeps the order
+    const previousStart = starts.length > 0 ? starts[starts.length - 1] : song.startBeat - EPSILON;
+    const start = live !== undefined && live > previousStart + EPSILON / 2 ? live : cursor;
+    starts.push(start);
+    cursor = start + section.lengthBeats;
+  }
+
+  return chart.sections.map((section, index) => {
+    const startBeat = starts[index];
+    const nextStart = starts[index + 1];
+    const lengthBeats =
+      nextStart !== undefined ? Math.min(section.lengthBeats, nextStart - startBeat) : section.lengthBeats;
+    const endBeat = startBeat + lengthBeats;
+    const chords: TimelineChord[] = [];
+    section.chords.forEach((entry, chordIndex) => {
+      const chordStart = startBeat + entry.beat;
+      if (chordStart >= endBeat - EPSILON) return;
+      const following = section.chords[chordIndex + 1];
+      const chordEnd = following ? Math.min(endBeat, startBeat + following.beat) : endBeat;
+      chords.push({ chord: entry.chord, startBeat: chordStart, endBeat: chordEnd });
+    });
+    return { name: section.name, startBeat, lengthBeats, chords };
+  });
+}
+
+export interface ChordPosition {
+  section?: TimelineSection;
+  sectionIndex: number;
+  chord?: TimelineChord;
+  /** Next chord change after the position (possibly in a later section). */
+  nextChord?: TimelineChord;
+}
+
+/**
+ * Current section and chord at an absolute position. A chord holds until the
+ * next change, so a section starting without a chord keeps the previous
+ * one; before the first chord (or outside the chart) there is none.
+ */
+export function chordAtPosition(timeline: readonly TimelineSection[], positionBeats: number): ChordPosition {
+  let sectionIndex = -1;
+  let chord: TimelineChord | undefined;
+  let nextChord: TimelineChord | undefined;
+  const last = timeline[timeline.length - 1];
+  const end = last ? last.startBeat + last.lengthBeats : -Infinity;
+  for (let i = 0; i < timeline.length; i++) {
+    const section = timeline[i];
+    if (positionBeats >= section.startBeat - EPSILON && positionBeats < section.startBeat + section.lengthBeats - EPSILON) {
+      sectionIndex = i;
+    }
+    for (const candidate of section.chords) {
+      if (candidate.startBeat <= positionBeats + EPSILON) {
+        if (positionBeats < end) chord = candidate;
+      } else if (!nextChord) {
+        nextChord = candidate;
+      }
+    }
+  }
+  return {
+    sectionIndex,
+    ...(sectionIndex >= 0 ? { section: timeline[sectionIndex] } : {}),
+    ...(chord ? { chord } : {}),
+    ...(nextChord ? { nextChord } : {}),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Strip: current song + optional look-ahead into the next song
+// ---------------------------------------------------------------------------
+
+/**
+ * Does playback run on into `next` without stopping? Mirrors the host's
+ * song-end handling (`SetlistEngine.handleSongEnd`): a song with `stopAfter`
+ * (STOP marker / „Stop: ja") or without `autoplayNext` stops; otherwise the
+ * next playable setlist entry follows. A queued jump replaces the next song,
+ * so there is no look-ahead while one is pending.
+ */
+export function continuesIntoNextSong(
+  current: Pick<Song, 'autoplayNext' | 'stopAfter'>,
+  next: Pick<Song, 'skip'> | undefined,
+  jumpQueued = false,
+): boolean {
+  if (!next || next.skip === true || jumpQueued) return false;
+  return current.autoplayNext && !current.stopAfter;
+}
+
+export type ChordStripItem =
+  | { kind: 'chord'; key: string; chord: string; startBeat: number; endBeat: number; songIndex: 0 | 1 }
+  | { kind: 'section'; key: string; name: string; startBeat: number; endBeat: number; songIndex: 0 | 1 }
+  | { kind: 'song'; key: string; title: string; startBeat: number };
+
+export interface ChordStrip {
+  items: ChordStripItem[];
+  /** Strip coordinate of the current song's end (where a song separator sits). */
+  songEndBeat: number;
+}
+
+export interface ChordStripInput {
+  current: { song: Pick<Song, 'id' | 'startBeat' | 'lengthBeats' | 'sections'>; chart?: ChordChart | undefined };
+  /** Only pass when `continuesIntoNextSong` is true. */
+  next?: { song: Pick<Song, 'id' | 'title' | 'startBeat' | 'sections'>; chart?: ChordChart | undefined };
+}
+
+/**
+ * Builds the strip in *strip beats*: 0 = start of the current song; the next
+ * song's first chord section is appended after `lengthBeats` behind a song
+ * separator. Without chart data for the current song the strip is empty.
+ */
+export function buildChordStrip(input: ChordStripInput): ChordStrip {
+  const { current, next } = input;
+  const songEndBeat = current.song.lengthBeats;
+  const items: ChordStripItem[] = [];
+  if (!current.chart) return { items, songEndBeat };
+
+  const pushSections = (sections: TimelineSection[], offset: number, songIndex: 0 | 1, limit: number) => {
+    sections.forEach((section, index) => {
+      const start = section.startBeat + offset;
+      const end = Math.min(start + section.lengthBeats, limit);
+      if (end <= start + EPSILON) return;
+      items.push({ kind: 'section', key: `${songIndex}:s${index}`, name: section.name, startBeat: start, endBeat: end, songIndex });
+      section.chords.forEach((chord, chordIndex) => {
+        const chordStart = chord.startBeat + offset;
+        if (chordStart >= end - EPSILON) return;
+        items.push({
+          kind: 'chord',
+          key: `${songIndex}:s${index}c${chordIndex}`,
+          chord: chord.chord,
+          startBeat: chordStart,
+          endBeat: Math.min(chord.endBeat + offset, end),
+          songIndex,
+        });
+      });
+    });
+  };
+
+  const timeline = buildChordTimeline(current.song, current.chart);
+  // Chart sections reaching past the song end are cut at the end
+  pushSections(timeline, -current.song.startBeat, 0, songEndBeat);
+
+  if (next?.chart) {
+    const nextTimeline = buildChordTimeline(next.song, next.chart);
+    // Up to and including the first section that has chords (a chord-less
+    // intro before it stays visible as a labelled gap)
+    const firstWithChords = nextTimeline.findIndex((section) => section.chords.length > 0);
+    if (firstWithChords >= 0) {
+      items.push({ kind: 'song', key: `1:${next.song.id}`, title: next.song.title, startBeat: songEndBeat });
+      // Same spacing as once the next song is current, so nothing jumps at the switch
+      pushSections(nextTimeline.slice(0, firstWithChords + 1), songEndBeat - next.song.startBeat, 1, Infinity);
+    }
+  }
+  return { items, songEndBeat };
+}
+
+/** Absolute Live position → strip beats of the current song. */
+export function stripBeatAt(song: Pick<Song, 'startBeat'>, positionBeats: number): number {
+  return positionBeats - song.startBeat;
+}
+
+// ---------------------------------------------------------------------------
+// Horizontal layout
+// ---------------------------------------------------------------------------
+
+export interface ChordStripViewport {
+  /** Viewport width in px. */
+  width: number;
+  pixelsPerBeat: number;
+  /** Fixed playhead position as a fraction of the width (0..1). */
+  playheadFraction: number;
+  /** Extra px rendered on both sides so items do not pop in at the edge. */
+  overscan?: number;
+}
+
+/**
+ * Scroll offset (px) at a strip position: the strip is translated by
+ * `-offset`, so the position sits under the playhead. Derived only from the
+ * position — tempo changes, pauses and jumps need no special handling.
+ */
+export function chordStripOffset(stripBeat: number, viewport: ChordStripViewport): number {
+  return stripBeat * viewport.pixelsPerBeat - viewport.playheadFraction * viewport.width;
+}
+
+export interface PlacedChordStripItem {
+  item: ChordStripItem;
+  /** Left edge in strip px (before the translate). */
+  x: number;
+  /** Width in px (0 for song separators). */
+  width: number;
+}
+
+/** Items intersecting the viewport at a strip position, with their x/width. */
+export function visibleChordStripItems(
+  strip: ChordStrip,
+  stripBeat: number,
+  viewport: ChordStripViewport,
+): PlacedChordStripItem[] {
+  const offset = chordStripOffset(stripBeat, viewport);
+  const overscan = viewport.overscan ?? 0;
+  const left = offset - overscan;
+  const right = offset + viewport.width + overscan;
+  const placed: PlacedChordStripItem[] = [];
+  for (const item of strip.items) {
+    const x = item.startBeat * viewport.pixelsPerBeat;
+    const width = item.kind === 'song' ? 0 : (item.endBeat - item.startBeat) * viewport.pixelsPerBeat;
+    if (x + width >= left && x <= right) placed.push({ item, x, width });
+  }
+  return placed;
+}
+
+/** Current chord item of the strip (for highlighting), if any. */
+export function currentChordItemKey(strip: ChordStrip, stripBeat: number): string | undefined {
+  let key: string | undefined;
+  for (const item of strip.items) {
+    if (item.kind !== 'chord') continue;
+    if (item.startBeat <= stripBeat + EPSILON && stripBeat < item.endBeat - EPSILON) key = item.key;
+  }
+  return key;
+}

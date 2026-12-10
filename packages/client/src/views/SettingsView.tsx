@@ -33,6 +33,8 @@ export function SettingsView() {
   const setPerformanceSetlist = useAppStore((s) => s.setPerformanceSetlist);
   const rehearsalMode = useAppStore((s) => s.rehearsalMode);
   const setRehearsalMode = useAppStore((s) => s.setRehearsalMode);
+  const chordStrip = useAppStore((s) => s.chordStrip);
+  const setChordStrip = useAppStore((s) => s.setChordStrip);
   const setTtsEnabled = useAppStore((s) => s.setTtsEnabled);
   const clockRules = useAppStore((s) => s.clockRules);
   const bridge = useAppStore((s) => s.bridge);
@@ -134,6 +136,12 @@ export function SettingsView() {
           testId="performance-setlist-toggle"
           checked={performanceSetlist}
           onChange={setPerformanceSetlist}
+        />
+        <Toggle
+          label="Akkord-Laufband in der Performance-Ansicht (nur für Songs mit Akkord-Datei im Ordner sheets/chords)"
+          testId="chord-strip-toggle"
+          checked={chordStrip}
+          onChange={setChordStrip}
         />
         <Toggle
           label="TTS-Ansage bei Songwechsel (In-Ear-Assistenz, lokal)"

@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "song": "Sturmfahrt",
+  "key": "Em",
+  "timeSig": [
+    4,
+    4
+  ],
+  "source": "Example for the demo session (pnpm simulator); chords invented",
+  "sections": [
+    {
+      "name": "Intro",
+      "bars": 8,
+      "chords": [
+        {
+          "beat": 0,
+          "chord": "Em"
+        },
+        {
+          "beat": 8,
+          "chord": "Cmaj7"
+        },
+        {
+          "beat": 16,
+          "chord": "G"
+        },
+        {
+          "beat": 24,
+          "chord": "D"
+        }
+      ]
+    },
+    {
+      "name": "Drop",
+      "bars": 12,
+      "chords": [
+        {
+          "beat": 0,
+          "chord": "Em"
+        },
+        {
+          "beat": 4,
+          "chord": "C"
+        },
+        {
+          "beat": 8,
+          "chord": "G"
+        },
+        {
+          "beat": 12,
+          "chord": "D"
+        },
+        {
+          "beat": 16,
+          "chord": "Em"
+        },
+        {
+          "beat": 20,
+          "chord": "C"
+        },
+        {
+          "beat": 24,
+          "chord": "G"
+        },
+        {
+          "beat": 28,
+          "chord": "D"
+        },
+        {
+          "beat": 32,
+          "chord": "Em"
+        },
+        {
+          "beat": 36,
+          "chord": "C"
+        },
+        {
+          "beat": 40,
+          "chord": "Am7"
+        },
+        {
+          "beat": 44,
+          "chord": "B7"
+        }
+      ]
+    },
+    {
+      "name": "Outro",
+      "bars": 8,
+      "chords": [
+        {
+          "beat": 0,
+          "chord": "Em"
+        },
+        {
+          "beat": 16,
+          "chord": "C"
+        },
+        {
+          "beat": 24,
+          "chord": "N.C."
+        }
+      ]
+    }
+  ]
+}

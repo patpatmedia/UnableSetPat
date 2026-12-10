@@ -1,6 +1,7 @@
 /**
  * Performance-View (Bühne): großer aktueller Song, Section-Fortschritt,
- * Bar/Beat + Beat-Flash, Restzeiten, nächster Song. Bewusst reduziert.
+ * Bar/Beat + Beat-Flash, Restzeiten, nächster Song, optional Akkord-Laufband.
+ * Bewusst reduziert.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -24,6 +25,7 @@ import {
 } from '../store.js';
 import { formatBeatsAsDuration, formatTimecode } from '../format.js';
 import { SongProgress } from '../components/SongProgress.js';
+import { ChordStrip } from '../components/ChordStrip.js';
 import { TransportControls } from '../components/TransportControls.js';
 import { PerformanceSetlist } from '../components/PerformanceSetlist.js';
 import { InlineEdit } from '../components/InlineEdit.js';
@@ -334,6 +336,9 @@ export function PerformanceView() {
           />
         </div>
       </section>
+
+      {/* Akkord-Laufband: nur mit Akkord-Datei zum Song (sonst rendert es nichts) */}
+      {state.chordStrip && !program ? <ChordStrip /> : null}
 
       <TransportControls />
     </div>

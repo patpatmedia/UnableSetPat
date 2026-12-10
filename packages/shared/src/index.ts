@@ -8,3 +8,4 @@ export * from './oscText.js';
 export * from './csvImport.js';
 export * from './sheets.js';
 export * from './ablaufCsvExport.js';
+export * from './chords.js';

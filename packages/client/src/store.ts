@@ -41,6 +41,8 @@ interface LocalPrefs {
   performanceSetlist: boolean;
   /** Probemodus: Notizen in der Performance-Ansicht per Klick bearbeiten. */
   rehearsalMode: boolean;
+  /** Akkord-Laufband in der Performance-Ansicht (nur wenn Akkorde zum Song da sind). */
+  chordStrip: boolean;
 }
 
 const DEFAULT_PREFS: LocalPrefs = {
@@ -49,6 +51,7 @@ const DEFAULT_PREFS: LocalPrefs = {
   ttsEnabled: false,
   performanceSetlist: true,
   rehearsalMode: false,
+  chordStrip: true,
 };
 
 const PREFS_KEY = 'unableset-prefs';
@@ -96,6 +99,7 @@ interface AppState {
   ttsEnabled: boolean;
   performanceSetlist: boolean;
   rehearsalMode: boolean;
+  chordStrip: boolean;
   /** Setlist-Bearbeiten (Reihenfolge, Einträge) — startet immer gesperrt, nicht gespeichert. */
   setlistEditing: boolean;
 
@@ -107,6 +111,7 @@ interface AppState {
   setTtsEnabled(enabled: boolean): void;
   setPerformanceSetlist(enabled: boolean): void;
   setRehearsalMode(enabled: boolean): void;
+  setChordStrip(enabled: boolean): void;
   setSetlistEditing(editing: boolean): void;
 }
 
@@ -136,6 +141,7 @@ export const useAppStore = create<AppState>((set) => ({
   ttsEnabled: prefs.ttsEnabled,
   performanceSetlist: prefs.performanceSetlist,
   rehearsalMode: prefs.rehearsalMode,
+  chordStrip: prefs.chordStrip,
   setlistEditing: false,
 
   setConnection: (connection) => set({ connection }),
@@ -224,6 +230,10 @@ export const useAppStore = create<AppState>((set) => ({
     set({ rehearsalMode });
     persistPrefs();
   },
+  setChordStrip: (chordStrip) => {
+    set({ chordStrip });
+    persistPrefs();
+  },
   setSetlistEditing: (setlistEditing) => set({ setlistEditing }),
 }));
 
@@ -307,6 +317,6 @@ export function selectTotalBeats(state: AppState): number {
 }
 
 function persistPrefs(): void {
-  const { view, locked, ttsEnabled, performanceSetlist, rehearsalMode } = useAppStore.getState();
-  savePrefs({ view, locked, ttsEnabled, performanceSetlist, rehearsalMode });
+  const { view, locked, ttsEnabled, performanceSetlist, rehearsalMode, chordStrip } = useAppStore.getState();
+  savePrefs({ view, locked, ttsEnabled, performanceSetlist, rehearsalMode, chordStrip });
 }

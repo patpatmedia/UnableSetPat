@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "song": "Neonlicht",
+  "key": "Am",
+  "timeSig": [
+    4,
+    4
+  ],
+  "source": "Example for the demo session (pnpm simulator); chords invented",
+  "sections": [
+    {
+      "name": "Intro",
+      "bars": 4,
+      "chords": [
+        {
+          "beat": 0,
+          "chord": "Am"
+        },
+        {
+          "beat": 4,
+          "chord": "F"
+        },
+        {
+          "beat": 8,
+          "chord": "C"
+        },
+        {
+          "beat": 12,
+          "chord": "G"
+        }
+      ]
+    },
+    {
+      "name": "Verse 1",
+      "bars": 8,
+      "chords": [
+        {
+          "beat": 0,
+          "chord": "Am"
+        },
+        {
+          "beat": 8,
+          "chord": "F"
+        },
+        {
+          "beat": 16,
+          "chord": "C"
+        },
+        {
+          "beat": 24,
+          "chord": "G"
+        },
+        {
+          "beat": 28,
+          "chord": "G/B"
+        }
+      ]
+    },
+    {
+      "name": "Chorus",
+      "bars": 8,
+      "chords": [
+        {
+          "beat": 0,
+          "chord": "F"
+        },
+        {
+          "beat": 4,
+          "chord": "G"
+        },
+        {
+          "beat": 8,
+          "chord": "Am"
+        },
+        {
+          "beat": 12,
+          "chord": "C"
+        },
+        {
+          "beat": 16,
+          "chord": "F"
+        },
+        {
+          "beat": 20,
+          "chord": "G"
+        },
+        {
+          "beat": 24,
+          "chord": "Esus4"
+        },
+        {
+          "beat": 28,
+          "chord": "E"
+        }
+      ]
+    },
+    {
+      "name": "Verse 2",
+      "bars": 8,
+      "chords": [
+        {
+          "beat": 0,
+          "chord": "Am"
+        },
+        {
+          "beat": 8,
+          "chord": "F"
+        },
+        {
+          "beat": 16,
+          "chord": "C"
+        },
+        {
+          "beat": 24,
+          "chord": "G"
+        },
+        {
+          "beat": 28,
+          "chord": "G/B"
+        }
+      ]
+    },
+    {
+      "name": "Chorus 2",
+      "bars": 8,
+      "chords": [
+        {
+          "beat": 0,
+          "chord": "F"
+        },
+        {
+          "beat": 4,
+          "chord": "G"
+        },
+        {
+          "beat": 8,
+          "chord": "Am"
+        },
+        {
+          "beat": 12,
+          "chord": "C"
+        },
+        {
+          "beat": 16,
+          "chord": "F"
+        },
+        {
+          "beat": 20,
+          "chord": "G"
+        },
+        {
+          "beat": 24,
+          "chord": "Am"
+        },
+        {
+          "beat": 26.0,
+          "chord": "G/B"
+        },
+        {
+          "beat": 28,
+          "chord": "C"
+        }
+      ]
+    }
+  ]
+}

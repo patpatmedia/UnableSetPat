@@ -36,6 +36,7 @@ import { MidiManager } from './midiMapping.js';
 import { readJsonWithBackup } from './util/atomicWrite.js';
 import { AblesetCompatServer } from './ablesetCompat.js';
 import { createSheetLibrary } from './sheets.js';
+import { CHORDS_SUBDIR, scanChordCharts } from './chords.js';
 import { ablaufSearchDirs, findAblaufCsvFiles, syncAblaufSetlists, writeAblaufCsv } from './ablaufImport.js';
 import { watch, type FSWatcher } from 'node:fs';
 
@@ -740,6 +741,15 @@ export function createHostApp(options: HostAppOptions): HostApp {
     res.sendFile(join(sheetsDir, sheet.file), (error) => {
       if (error && !res.headersSent) res.status(404).json({ error: 'Sheet nicht lesbar' });
     });
+  });
+  /**
+   * Chord charts for the chord strip: all valid `*.chords.json` from
+   * `<sheets-dir>/chords/`, plus the invalid ones with their errors.
+   */
+  app.get('/api/chords', async (_req, res) => {
+    const scan = sheetsDir ? await scanChordCharts(join(sheetsDir, CHORDS_SUBDIR)) : { files: [], invalid: [] };
+    res.setHeader('Cache-Control', 'no-cache');
+    res.json(scan);
   });
   if (options.clientDistPath) {
     app.use(express.static(options.clientDistPath));
