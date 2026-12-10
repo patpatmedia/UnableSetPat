@@ -3,7 +3,7 @@
  * Bar/Beat + Beat-Flash, Restzeiten, nächster Song. Bewusst reduziert.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import {
   afterwardsDue,
   afterwardsForEntry,
@@ -28,7 +28,16 @@ import { SongProgress } from '../components/SongProgress.js';
 import { TransportControls } from '../components/TransportControls.js';
 import { PerformanceSetlist } from '../components/PerformanceSetlist.js';
 import { InlineEdit } from '../components/InlineEdit.js';
-import { setProgramField, setSectionNote, setSongOverride } from '../setlistEdit.js';
+import { setProgramField, setSongOverride } from '../setlistEdit.js';
+import {
+  NOTE_EDITOR_CLOSED,
+  applySectionNote,
+  noteEditorReducer,
+  saveTarget,
+  sectionNoteTarget,
+  targetSection,
+} from '../noteEditorTarget.js';
+import { send } from '../ws.js';
 import { announceSong } from '../tts.js';
 import { useLivePosition } from '../hooks/useLivePosition.js';
 
@@ -80,6 +89,8 @@ export function PerformanceView() {
   // Objekte im Render berechnen — Selektoren, die pro Aufruf neue Objekte
   // erzeugen, würden mit useSyncExternalStore endlos re-rendern.
   const state = useAppStore((s) => s);
+  // Section-note editor stays bound to the section it was opened on
+  const [noteEditor, dispatchNoteEditor] = useReducer(noteEditorReducer, NOTE_EDITOR_CLOSED);
   const transport = state.transport;
   const activeSetlist = selectActiveSetlist(state);
   // Probemodus „Bearbeiten": Anzeige folgt dem lokalen Cursor statt dem Playhead
@@ -126,6 +137,14 @@ export function PerformanceView() {
       : undefined;
   const canEditSong = songEntryId !== undefined;
   const canEditSection = canEditSong && progressSong === resolvedCurrent && currentSong !== undefined;
+  const openTarget = saveTarget(noteEditor);
+  // While the editor is open, show it for the section it was opened on (not the one playing now)
+  const noteSection = openTarget ? (targetSection(state.songs, openTarget) ?? currentSection) : currentSection;
+  const saveSectionNote = (value: string) => {
+    const target = saveTarget(noteEditor);
+    const updated = target ? applySectionNote(state.setlists, state.songs, target, value) : undefined;
+    if (updated) send({ type: 'setlistUpdate', setlist: updated });
+  };
   const editSong = (key: 'description' | 'notes' | 'ending' | 'afterwards', value: string) => {
     if (activeSetlist && songEntryId) setSongOverride(activeSetlist, songEntryId, key, value);
   };
@@ -229,30 +248,34 @@ export function PerformanceView() {
                 {display?.description ?? ''}
               </p>
             )}
-            {currentSection && (currentSection.note || canEditSection) ? (
+            {noteSection && (noteSection.note || canEditSection || openTarget) ? (
               <InlineEdit
-                value={currentSection.note ?? ''}
-                editable={canEditSection}
+                value={noteSection.note ?? ''}
+                editable={canEditSection || (rehearsal && openTarget !== undefined)}
                 multiline
-                placeholder={`Notiz nur für diese Section („${currentSection.name}") – erscheint, solange sie läuft`}
+                placeholder={`Notiz nur für diese Section („${noteSection.name}") – erscheint, solange sie läuft`}
                 className="mt-3"
                 inputClassName="text-xl"
                 testId="edit-section-note"
-                onSave={(value) =>
-                  activeSetlist &&
-                  songEntryId &&
-                  currentSong &&
-                  setSectionNote(activeSetlist, songEntryId, currentSong, currentSection, value)
-                }
+                onOpen={() => {
+                  if (activeSetlist && songEntryId && currentSong && currentSection) {
+                    dispatchNoteEditor({
+                      type: 'open',
+                      target: sectionNoteTarget(activeSetlist.id, songEntryId, currentSong, currentSection),
+                    });
+                  }
+                }}
+                onClose={() => dispatchNoteEditor({ type: 'close' })}
+                onSave={saveSectionNote}
               >
                 <p
                   className="mt-3 whitespace-pre-line rounded-xl border-2 border-stage-accent bg-stage-accent/10 px-3 py-2 text-2xl font-semibold"
                   data-testid="performance-section-note"
                 >
                   <span className="mr-3 text-sm font-bold uppercase tracking-wider text-stage-accent">
-                    {currentSection.name}
+                    {noteSection.name}
                   </span>
-                  {currentSection.note}
+                  {noteSection.note}
                 </p>
               </InlineEdit>
             ) : null}

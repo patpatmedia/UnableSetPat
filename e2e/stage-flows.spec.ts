@@ -317,3 +317,31 @@ test('Probemodus Bearbeiten: woanders hinspringen und Notizen schreiben, ohne Ab
   await page.getByTestId('tab-settings').click();
   await page.getByTestId('rehearsal-toggle').uncheck();
 });
+
+test('Probemodus Live: Section-Notiz landet in der Section, in der der Editor geöffnet wurde', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('btn-stop').click();
+  await page.getByTestId('tab-setlist').click();
+  await page.getByTestId('setlist-select').selectOption({ label: 'Alle Songs' });
+  await page.getByTestId('entry-queue-0').click(); // Neonlicht, Intro
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').check();
+  await page.getByTestId('tab-performance').click();
+
+  const segments = page.getByTestId('song-progress').getByRole('button');
+  await page.getByTestId('btn-play').click();
+  await page.getByTestId('edit-section-note').click(); // geöffnet im Intro
+  await page.getByTestId('edit-section-note-input').fill('Intro: Pad allein');
+
+  // Playback läuft weiter in „Verse 1", der Editor bleibt offen
+  await expect(segments.nth(1)).toHaveClass(/bg-stage-accent\/40/, { timeout: 15_000 });
+  await expect(page.getByTestId('edit-section-note-input')).toHaveValue('Intro: Pad allein');
+  await page.getByTestId('edit-section-note-input').press('Control+Enter');
+  await page.getByTestId('btn-stop').click();
+
+  await expect(segments.nth(0)).toHaveAttribute('title', 'Intro: Intro: Pad allein');
+  await expect(segments.nth(1)).toHaveAttribute('title', 'Verse 1');
+
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').uncheck();
+});

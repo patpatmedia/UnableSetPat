@@ -16,6 +16,8 @@ export function InlineEdit({
   className = '',
   inputClassName = '',
   testId,
+  onOpen,
+  onClose,
   children,
 }: {
   value: string;
@@ -27,6 +29,10 @@ export function InlineEdit({
   className?: string;
   inputClassName?: string;
   testId?: string;
+  /** Editor opened (e.g. bind the save target to what was clicked). */
+  onOpen?: () => void;
+  /** Editor closed (after save, blur or Esc). */
+  onClose?: () => void;
   /** Normale Darstellung des Textes (ohne Probemodus identisch). */
   children?: ReactNode;
 }) {
@@ -35,6 +41,9 @@ export function InlineEdit({
   const fieldRef = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   // Enter/Esc beenden die Bearbeitung — ein Blur direkt danach darf nicht nochmal speichern
   const finished = useRef(false);
+  // Wert beim Öffnen: der angezeigte Wert kann sich ändern, während getippt wird
+  // (Playback läuft weiter) — verglichen wird mit dem, was man bearbeitet hat
+  const initial = useRef(value);
 
   // Probemodus aus oder Ansicht gesperrt: eine offene Bearbeitung zählt nicht mehr
   const isEditing = editing && editable;
@@ -52,12 +61,14 @@ export function InlineEdit({
     if (finished.current) return;
     finished.current = true;
     setEditing(false);
-    if (draft.trim() !== value.trim()) onSave(draft);
+    if (draft.trim() !== initial.current.trim()) onSave(draft);
+    onClose?.();
   };
   const cancel = () => {
     finished.current = true;
-    setDraft(value);
+    setDraft(initial.current);
     setEditing(false);
+    onClose?.();
   };
 
   if (isEditing) {
@@ -94,8 +105,10 @@ export function InlineEdit({
       data-testid={testId}
       onClick={() => {
         finished.current = false;
+        initial.current = value;
         setDraft(value);
         setEditing(true);
+        onOpen?.();
       }}
       title="Klicken zum Bearbeiten (Probemodus)"
       className={`group block w-full rounded-lg border border-dashed border-transparent text-left hover:border-stage-accent/60 ${className}`}

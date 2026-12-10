@@ -108,6 +108,13 @@ there is a toggle **Live / Bearbeiten** in the Performance view.
   are navigation (local view cursor) or note editing only and send no
   Ableton/AbleSet command (no cue, jump, „Jetzt“, „Nächster Takt“, Prev/Next,
   loop, played-marker, setlist structure change, project open, mixer, raw OSC).
+- **Note editor target binding (live and edit mode):** when the section-note
+  editor opens, it stores its target (setlist, entry, `songId`, `sectionId`)
+  of the section it was opened on. If playback moves on to the next section
+  while typing (live mode) or the view cursor moves (edit mode), the open
+  field stays with the original section, and saving or leaving (blur) writes
+  the note to that **original** section, not to the section shown now. The
+  display itself may keep following the current section in live mode.
 
 ### Acceptance criteria
 
@@ -136,6 +143,11 @@ there is a toggle **Live / Bearbeiten** in the Performance view.
 9. Switching back to Live discards the cursor; the display returns to the
    playback position. Leaving rehearsal mode also resets to Live.
 10. The edit mode is not persisted: a reload always starts in Live.
+11. Note editor binding: open the section-note editor in section A, playback
+    (live) or the view cursor (edit) moves to section B, then save (Enter /
+    ⌘/Strg+Enter) or leave (blur) → the note lands in A, B's note is
+    unchanged. If the target no longer exists (locator reload), nothing is
+    written.
 
 ### Delivered by the base-logic PR (`feat/rehearsal-edit-mode`)
 
@@ -154,6 +166,14 @@ there is a toggle **Live / Bearbeiten** in the Performance view.
   playhead only on the playing song, „✎ angezeigt“ marker in the setlist
   panel, jump buttons in the queue banner and „Loop beenden“ disabled/hidden.
 - E2E: `Probemodus Bearbeiten: …` in `e2e/stage-flows.spec.ts`.
+- **Criterion 11 (note editor target binding) — delivered** for section
+  notes: `packages/client/src/noteEditorTarget.ts` (pure reducer
+  `noteEditorReducer` open/close, `saveTarget`, `sectionNoteTarget`,
+  `applySectionNote`) + `noteEditorTarget.test.ts`; `InlineEdit` got
+  `onOpen`/`onClose` and compares the draft with the value at open time;
+  the Performance view saves through the stored target. E2E `Probemodus
+  Live: Section-Notiz landet in der Section, in der der Editor geöffnet
+  wurde`.
 
 ### Remaining
 
@@ -168,6 +188,11 @@ there is a toggle **Live / Bearbeiten** in the Performance view.
   navigating, long-press behaviour.
 - Decide whether to persist the mode (currently deliberately not persisted).
 - Keyboard shortcut to toggle Live/Bearbeiten; ↑/↓ for prev/next section.
+- Same binding for the song-level fields (song notes, description, ending,
+  „Danach“): they are still saved to the entry that is current when saving;
+  if playback crosses into the next song while typing, they could land on
+  the next song. Not part of criterion 11; extend `noteEditorTarget` to
+  entry-level targets.
 - Edge cases: cursor after a locator reload when ids change (currently falls
   back to the playback display), duplicate songs in a setlist (cursor keeps
   the clicked entry), MIDI/OSC remote actions (`oscRemote`, MIDI mappings) run
