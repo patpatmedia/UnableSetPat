@@ -4,13 +4,14 @@
  * spielt zu Ende und es geht normal weiter.
  */
 
-import { useAppStore } from '../store.js';
+import { selectPlaybackMode, useAppStore } from '../store.js';
 import { send } from '../ws.js';
 
 export function LoopBanner({ compact = false }: { compact?: boolean }) {
   const loopSectionId = useAppStore((s) => s.engine.loopSectionId);
   const songs = useAppStore((s) => s.songs);
   const locked = useAppStore((s) => s.locked);
+  const editing = useAppStore((s) => selectPlaybackMode(s) === 'edit');
   if (!loopSectionId) return null;
 
   const song = songs.find((candidate) => candidate.sections.some((section) => section.id === loopSectionId));
@@ -30,7 +31,7 @@ export function LoopBanner({ compact = false }: { compact?: boolean }) {
         <span className="font-semibold">{section?.name ?? 'Section'}</span>
         {full ? <span className="ml-2 text-stage-muted">Sprünge warten aufs Loop-Ende</span> : null}
       </span>
-      {!locked && song && section ? (
+      {!locked && !editing && song && section ? (
         <button
           type="button"
           data-testid="loop-end"

@@ -11,7 +11,8 @@ import {
   serializeMessage,
   type ClientMessage,
 } from '@unableset/shared';
-import { useAppStore } from './store.js';
+import { selectPlaybackMode, useAppStore } from './store.js';
+import { isMessageAllowed } from './editMode.js';
 
 const PING_INTERVAL_MS = 2000;
 const BACKOFF_MIN_MS = 500;
@@ -23,6 +24,14 @@ let pingTimer: number | null = null;
 let pingId = 0;
 
 export function send(message: ClientMessage): void {
+  // Rehearsal edit mode: only Play/Continue/Stop, note saves and housekeeping
+  // leave the client — every jump/cue/structure change is dropped here, so no
+  // code path (buttons, shortcuts, canvas scripts) can move Ableton by accident.
+  const state = useAppStore.getState();
+  if (!isMessageAllowed(selectPlaybackMode(state), message, state.setlists)) {
+    console.info('[Bearbeiten] nicht gesendet:', message.type);
+    return;
+  }
   if (socket?.readyState === WebSocket.OPEN) {
     socket.send(serializeMessage(message));
   }

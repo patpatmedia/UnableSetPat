@@ -3,8 +3,9 @@
  * (quantisiert läuft automatisch; „Jetzt" feuert sofort). Große Touch-Ziele.
  */
 
-import { useAppStore, selectSongById } from '../store.js';
+import { useAppStore, selectPlaybackMode, selectSongById } from '../store.js';
 import { send } from '../ws.js';
+import { stepSong } from '../navigation.js';
 import { Button } from './ui.js';
 import { LoopBanner } from './LoopBanner.js';
 
@@ -13,6 +14,8 @@ export function TransportControls() {
   const engine = useAppStore((s) => s.engine);
   const locked = useAppStore((s) => s.locked);
   const queuedSong = useAppStore((s) => selectSongById(s, s.engine.queued?.songId));
+  // Probemodus „Bearbeiten": Play/Stop/Continue bleiben, Sprünge gehen nicht an Ableton
+  const editing = useAppStore((s) => selectPlaybackMode(s) === 'edit');
   // Läuft gerade ein +LOOPFULL-Loop? Dann warten Sprünge bis zum Ende des Durchlaufs
   const loopFull = useAppStore((s) => {
     const id = s.engine.loopSectionId;
@@ -58,14 +61,14 @@ export function TransportControls() {
         <Button
           testId="btn-prev"
           label="⟨ Prev"
-          ariaLabel="Vorheriger Song"
-          onClick={() => send({ type: 'prevSong' })}
+          ariaLabel={editing ? 'Vorherigen Eintrag anzeigen' : 'Vorheriger Song'}
+          onClick={() => stepSong(-1)}
         />
         <Button
           testId="btn-next"
           label="Next ⟩"
-          ariaLabel="Nächster Song"
-          onClick={() => send({ type: 'nextSong' })}
+          ariaLabel={editing ? 'Nächsten Eintrag anzeigen' : 'Nächster Song'}
+          onClick={() => stepSong(1)}
         />
         {engine.safeMode ? (
           <span className="ml-auto rounded-full bg-stage-warn/15 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-stage-warn">
@@ -105,6 +108,7 @@ export function TransportControls() {
                 label="⤳ Nächster Takt"
                 ariaLabel="Am nächsten Takt springen"
                 variant="warn"
+                disabled={editing}
                 onClick={() => send({ type: 'jumpNextBar' })}
               />
             ) : null}
@@ -113,9 +117,15 @@ export function TransportControls() {
               label="⤳ Jetzt"
               ariaLabel="Jetzt springen"
               variant="warn"
+              disabled={editing}
               onClick={() => send({ type: 'jumpNow' })}
             />
-            <Button label="✕" ariaLabel="Queue verwerfen" onClick={() => send({ type: 'clearQueue' })} />
+            <Button
+              label="✕"
+              ariaLabel="Queue verwerfen"
+              disabled={editing}
+              onClick={() => send({ type: 'clearQueue' })}
+            />
           </div>
         </div>
       ) : null}

@@ -4,7 +4,7 @@
  * Bewusst reduziert.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import {
   afterwardsDue,
   afterwardsForEntry,
@@ -17,12 +17,13 @@ import {
 import {
   resolveEntry,
   selectActiveSetlist,
-  selectCurrentEntry,
   selectNextSongEntry,
+  selectPlaybackMode,
   selectRemainingBeats,
   selectSongById,
   useAppStore,
 } from '../store.js';
+import { resolveDisplay, type PlaybackMode } from '../editMode.js';
 import { formatBeatsAsDuration, formatTimecode } from '../format.js';
 import { SongProgress } from '../components/SongProgress.js';
 import { ChordStrip } from '../components/ChordStrip.js';
@@ -30,7 +31,16 @@ import { TransportControls } from '../components/TransportControls.js';
 import { PerformanceSetlist } from '../components/PerformanceSetlist.js';
 import { InlineEdit } from '../components/InlineEdit.js';
 import { SectionNoteWithPreview } from '../components/SectionNoteWithPreview.js';
-import { setProgramField, setSectionNote, setSongOverride } from '../setlistEdit.js';
+import { setProgramField, setSongOverride } from '../setlistEdit.js';
+import {
+  NOTE_EDITOR_CLOSED,
+  applySectionNote,
+  noteEditorReducer,
+  saveTarget,
+  sectionNoteTarget,
+  targetSection,
+} from '../noteEditorTarget.js';
+import { send } from '../ws.js';
 import { announceSong } from '../tts.js';
 import { useLivePosition } from '../hooks/useLivePosition.js';
 import { useViewportSize } from '../hooks/useViewportSize.js';
@@ -93,9 +103,26 @@ export function PerformanceView() {
   // Objekte im Render berechnen — Selektoren, die pro Aufruf neue Objekte
   // erzeugen, würden mit useSyncExternalStore endlos re-rendern.
   const state = useAppStore((s) => s);
+  // Section-note editor stays bound to the section it was opened on
+  const [noteEditor, dispatchNoteEditor] = useReducer(noteEditorReducer, NOTE_EDITOR_CLOSED);
   const transport = state.transport;
-  const currentSong = selectSongById(state, transport.currentSongId);
-  const currentEntry = selectCurrentEntry(state);
+  const activeSetlist = selectActiveSetlist(state);
+  // Probemodus „Bearbeiten": Anzeige folgt dem lokalen Cursor statt dem Playhead
+  const mode = selectPlaybackMode(state);
+  const editing = mode === 'edit';
+  const view = resolveDisplay(
+    mode,
+    state.viewCursor,
+    {
+      entryId: state.engine.currentEntryId,
+      songId: transport.currentSongId,
+      positionBeats: transport.positionBeats,
+    },
+    { songs: state.songs, entries: activeSetlist?.entries ?? [] },
+  );
+  const currentSong = selectSongById(state, view.songId);
+  const playingSong = selectSongById(state, transport.currentSongId);
+  const currentEntry = activeSetlist?.entries.find((entry) => entry.entryId === view.entryId);
   const resolvedCurrent = currentEntry ? resolveEntry(state, currentEntry) : undefined;
   // Programmpunkt (Begrüßung, Predigt …): wird groß gezeigt, solange er „dran" ist
   const program = isProgramEntry(currentEntry) ? currentEntry : undefined;
@@ -114,7 +141,6 @@ export function PerformanceView() {
   });
 
   const display = program ? undefined : (resolvedCurrent ?? currentSong);
-  const activeSetlist = selectActiveSetlist(state);
   const afterwards = display
     ? afterwardsForEntry(activeSetlist?.entries ?? [], currentEntry?.entryId, display)
     : undefined;
@@ -122,7 +148,7 @@ export function PerformanceView() {
   const progressSong =
     resolvedCurrent && currentSong && resolvedCurrent.id === currentSong.id ? resolvedCurrent : currentSong;
   const currentSection = progressSong
-    ? sectionAtBeat(progressSong, transport.positionBeats)
+    ? sectionAtBeat(progressSong, view.positionBeats)
     : undefined;
 
   // Probemodus: nur bearbeitbar, was zu einem Eintrag der aktiven Setlist gehört
@@ -133,14 +159,23 @@ export function PerformanceView() {
       : undefined;
   const canEditSong = songEntryId !== undefined;
   const canEditSection = canEditSong && progressSong === resolvedCurrent && currentSong !== undefined;
+  const openTarget = saveTarget(noteEditor);
+  // While the editor is open, show it for the section it was opened on (not the one playing now)
+  const noteSection = openTarget ? (targetSection(state.songs, openTarget) ?? currentSection) : currentSection;
+  const saveSectionNote = (value: string) => {
+    const target = saveTarget(noteEditor);
+    const updated = target ? applySectionNote(state.setlists, state.songs, target, value) : undefined;
+    if (updated) send({ type: 'setlistUpdate', setlist: updated });
+  };
   const editSong = (key: 'description' | 'notes' | 'ending' | 'afterwards', value: string) => {
     if (activeSetlist && songEntryId) setSongOverride(activeSetlist, songEntryId, key, value);
   };
-  const songRemaining = currentSong && !program
-    ? Math.max(0, currentSong.startBeat + currentSong.lengthBeats - transport.positionBeats)
+  const songRemaining = playingSong && (editing || !program)
+    ? Math.max(0, playingSong.startBeat + playingSong.lengthBeats - transport.positionBeats)
     : 0;
 
-  const announced = program ? program.title : display?.title;
+  // Vorlesen nur für die echte Position, nicht beim Blättern im Bearbeiten-Modus
+  const announced = editing ? undefined : program ? program.title : display?.title;
   useEffect(() => {
     announceSong(announced, ttsEnabled);
   }, [announced, ttsEnabled]);
@@ -148,6 +183,7 @@ export function PerformanceView() {
   return (
     <div className={LAYOUT_CLASSES[layout]} data-testid="performance-view" data-layout={layout}>
     <div className="flex min-w-0 flex-col gap-4">
+      {rehearsal ? <ModeSwitch mode={mode} onChange={state.setPlaybackMode} /> : null}
       <section
         className="rounded-2xl border border-stage-border bg-stage-surface p-4 sm:p-6"
         style={display?.color ? { borderColor: display.color } : undefined}
@@ -202,10 +238,10 @@ export function PerformanceView() {
           ) : (
           <div className="min-w-0 flex-1">
             <p className="text-sm uppercase tracking-widest text-stage-muted">
-              Aktueller Song
+              {editing ? 'Angezeigter Song' : 'Aktueller Song'}
               {canEditSong ? (
                 <span className="ml-3 rounded bg-stage-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-stage-accent">
-                  PROBEMODUS · Klick auf Text bearbeitet
+                  {editing ? 'BEARBEITEN · Ableton unverändert' : 'PROBEMODUS · Klick auf Text bearbeitet'}
                 </span>
               ) : null}
             </p>
@@ -228,30 +264,34 @@ export function PerformanceView() {
               </p>
             )}
             <SectionNoteWithPreview song={progressSong} positionBeats={transport.positionBeats} isPlaying={transport.isPlaying}>
-            {currentSection && (currentSection.note || canEditSection) ? (
+            {noteSection && (noteSection.note || canEditSection || openTarget) ? (
               <InlineEdit
-                value={currentSection.note ?? ''}
-                editable={canEditSection}
+                value={noteSection.note ?? ''}
+                editable={canEditSection || (rehearsal && openTarget !== undefined)}
                 multiline
-                placeholder={`Notiz nur für diese Section („${currentSection.name}") – erscheint, solange sie läuft`}
+                placeholder={`Notiz nur für diese Section („${noteSection.name}") – erscheint, solange sie läuft`}
                 className="mt-3"
                 inputClassName="text-xl"
                 testId="edit-section-note"
-                onSave={(value) =>
-                  activeSetlist &&
-                  songEntryId &&
-                  currentSong &&
-                  setSectionNote(activeSetlist, songEntryId, currentSong, currentSection, value)
-                }
+                onOpen={() => {
+                  if (activeSetlist && songEntryId && currentSong && currentSection) {
+                    dispatchNoteEditor({
+                      type: 'open',
+                      target: sectionNoteTarget(activeSetlist.id, songEntryId, currentSong, currentSection),
+                    });
+                  }
+                }}
+                onClose={() => dispatchNoteEditor({ type: 'close' })}
+                onSave={saveSectionNote}
               >
                 <p
                   className="mt-3 whitespace-pre-line rounded-xl border-2 border-stage-accent bg-stage-accent/10 px-3 py-2 text-2xl font-semibold"
                   data-testid="performance-section-note"
                 >
                   <span className="mr-3 text-sm font-bold uppercase tracking-wider text-stage-accent">
-                    {currentSection.name}
+                    {noteSection.name}
                   </span>
-                  {currentSection.note}
+                  {noteSection.note}
                 </p>
               </InlineEdit>
             ) : null}
@@ -310,7 +350,7 @@ export function PerformanceView() {
                 <p
                   data-testid="performance-afterwards"
                   className={
-                    afterwardsDue(display, transport.positionBeats)
+                    afterwardsDue(display, view.positionBeats)
                       ? 'mt-3 rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold'
                       : 'mt-1 text-stage-muted'
                   }
@@ -332,7 +372,12 @@ export function PerformanceView() {
 
         {currentSong && !program ? (
           <div className="mt-5">
-            <SongProgress song={progressSong ?? currentSong} big />
+            <SongProgress
+              song={progressSong ?? currentSong}
+              big
+              entryId={currentEntry?.entryId}
+              viewSectionId={editing ? currentSection?.id : undefined}
+            />
           </div>
         ) : null}
 
@@ -358,6 +403,50 @@ export function PerformanceView() {
       <TransportControls />
     </div>
     {layout === 'hidden' ? null : <PerformanceSetlist compact={layout === 'sidebar'} />}
+    </div>
+  );
+}
+
+/** Probemodus: Live (Klick springt in Ableton) ↔ Bearbeiten (nur Ansicht + Notizen). */
+function ModeSwitch({ mode, onChange }: { mode: PlaybackMode; onChange: (mode: PlaybackMode) => void }) {
+  const options: { value: PlaybackMode; label: string; hint: string }[] = [
+    { value: 'live', label: 'Live', hint: 'Klick springt in Ableton' },
+    { value: 'edit', label: 'Bearbeiten', hint: 'Klick zeigt nur an, Ableton bleibt, wo es ist' },
+  ];
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <div
+        role="radiogroup"
+        aria-label="Probemodus: Live oder Bearbeiten"
+        className="inline-flex rounded-full border border-stage-border bg-stage-surface-2 p-1"
+        data-testid="rehearsal-mode-switch"
+      >
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={mode === option.value}
+            title={option.hint}
+            data-testid={`rehearsal-mode-${option.value}`}
+            onClick={() => onChange(option.value)}
+            className={`min-h-11 rounded-full px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-accent ${
+              mode === option.value
+                ? option.value === 'edit'
+                  ? 'bg-stage-warn/20 text-stage-warn'
+                  : 'bg-stage-accent/20 text-stage-accent'
+                : 'text-stage-muted'
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      {mode === 'edit' ? (
+        <p className="text-sm text-stage-muted" role="status" data-testid="rehearsal-edit-hint">
+          Klicks springen nicht in Ableton – nur Play, Stop und Continue steuern weiter.
+        </p>
+      ) : null}
     </div>
   );
 }

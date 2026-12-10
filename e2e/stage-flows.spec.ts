@@ -313,3 +313,74 @@ test('Vorschau nächste Section: ab Sectionhälfte „→ Name + Notiz", beim Ü
   await expect(preview).toHaveCount(0);
   await page.getByTestId('btn-stop').click();
 });
+
+test('Probemodus Bearbeiten: woanders hinspringen und Notizen schreiben, ohne Ableton zu bewegen', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('btn-stop').click();
+  await page.getByTestId('tab-setlist').click();
+  await page.getByTestId('setlist-select').selectOption({ label: 'Alle Songs' });
+  await page.getByTestId('entry-queue-0').click(); // Neonlicht
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').check();
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Neonlicht/);
+
+  await page.getByTestId('rehearsal-mode-edit').click();
+  await expect(page.getByTestId('rehearsal-mode-edit')).toHaveAttribute('aria-checked', 'true');
+
+  // In einen anderen Song und dort in eine Section: nur die Anzeige wechselt
+  await page.getByTestId('performance-entry-1').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Sturmfahrt/);
+  await page.getByTestId('song-progress').getByRole('button').nth(1).click(); // Drop
+  await expect(page.getByTestId('queue-banner')).toHaveCount(0);
+
+  await page.getByTestId('edit-section-note').click();
+  await page.getByTestId('edit-section-note-input').fill('Drop: alle rein');
+  await page.getByTestId('edit-section-note-input').press('Control+Enter');
+  await expect(page.getByTestId('performance-section-note')).toContainText('Drop: alle rein');
+
+  // Play/Stop gehen weiter an Ableton, die Anzeige bleibt beim Cursor
+  await page.getByTestId('btn-play').click();
+  await expect(page.getByText('PLAYING')).toBeVisible();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Sturmfahrt/);
+  await page.getByTestId('btn-stop').click();
+  await expect(page.getByText('STOPPED')).toBeVisible();
+
+  // Zurück auf Live: Anzeige wieder an der Playback-Position, nichts wurde gecuet
+  await page.getByTestId('rehearsal-mode-live').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Neonlicht/);
+  await expect(page.getByTestId('queue-banner')).toHaveCount(0);
+
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').uncheck();
+});
+
+test('Probemodus Live: Section-Notiz landet in der Section, in der der Editor geöffnet wurde', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('btn-stop').click();
+  await page.getByTestId('tab-setlist').click();
+  await page.getByTestId('setlist-select').selectOption({ label: 'Alle Songs' });
+  await page.getByTestId('entry-queue-0').click(); // Neonlicht, Intro
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').check();
+  await page.getByTestId('tab-performance').click();
+
+  const segments = page.getByTestId('song-progress').getByRole('button');
+  await page.getByTestId('btn-play').click();
+  await page.getByTestId('edit-section-note').click(); // geöffnet im Intro
+  await page.getByTestId('edit-section-note-input').fill('Intro: Pad allein');
+
+  // Playback läuft weiter in „Verse 1", der Editor bleibt offen
+  await expect(segments.nth(1)).toHaveClass(/bg-stage-accent\/40/, { timeout: 15_000 });
+  await expect(page.getByTestId('edit-section-note-input')).toHaveValue('Intro: Pad allein');
+  await page.getByTestId('edit-section-note-input').press('Control+Enter');
+  await page.getByTestId('btn-stop').click();
+
+  await expect(segments.nth(0)).toHaveAttribute('title', 'Intro: Intro: Pad allein');
+  // „Verse 1" trägt evtl. schon eine eigene Notiz aus dem Vorschau-Test davor
+  // (geteilter Host-State, seriell) – entscheidend ist: nicht die Intro-Notiz.
+  await expect(segments.nth(1)).toHaveAttribute('title', /^Verse 1(?:: (?!.*Intro: Pad allein).*)?$/);
+
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').uncheck();
+});

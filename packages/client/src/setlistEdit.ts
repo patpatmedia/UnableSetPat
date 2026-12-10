@@ -73,13 +73,3 @@ export function withSectionNote(entry: SetlistEntry, liveSong: Song, section: Se
   if (Object.keys(notes).length === 0) delete next.sectionNotes;
   return next;
 }
-
-export function setSectionNote(
-  setlist: Setlist,
-  entryId: string,
-  liveSong: Song,
-  section: Section,
-  value: string,
-): void {
-  updateEntry(setlist, entryId, (entry) => withSectionNote(entry, liveSong, section, value));
-}
