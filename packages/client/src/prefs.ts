@@ -25,6 +25,8 @@ export interface LocalPrefs {
    * darunter (Standard: aus = bisheriges Layout).
    */
   tabletSetlistSidebar: boolean;
+  /** Akkord-Laufband in der Performance-Ansicht (nur wenn Akkorde zum Song da sind). */
+  chordStrip: boolean;
 }
 
 export const DEFAULT_PREFS: LocalPrefs = {
@@ -34,6 +36,7 @@ export const DEFAULT_PREFS: LocalPrefs = {
   performanceSetlist: true,
   rehearsalMode: false,
   tabletSetlistSidebar: false,
+  chordStrip: true,
 };
 
 export const PREFS_KEY = 'unableset-prefs';
@@ -44,6 +47,7 @@ const BOOLEAN_KEYS = [
   'performanceSetlist',
   'rehearsalMode',
   'tabletSetlistSidebar',
+  'chordStrip',
 ] as const satisfies readonly (keyof LocalPrefs)[];
 
 type PrefsStorage = Pick<Storage, 'getItem' | 'setItem'>;

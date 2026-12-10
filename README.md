@@ -36,6 +36,12 @@ Setlist — **ohne die Live-Session anzufassen** und **ohne Internetverbindung**
   Song-Teile (`04.2_…`) ohne eigenes Sheet erben das ihres Blocks (`04.1_…`),
   nächster Song wird vorgeladen; Blättern per Wischen oder Pedal (Bild ↑/↓,
   Pfeil ↑/↓), Vorschau anderer Sheets, Vollbild, Hell/Dunkel
+- **Akkord-Laufband**: Akkorde pro Section als horizontales Band, das
+  synchron zur Wiedergabe unter einem festen Playhead durchläuft (nächste
+  Section schon sichtbar; folgt der nächste Song ohne Stopp, erscheint sein
+  Anfang hinter einem Song-Trenner). Daten: eine JSON-Datei pro Song in
+  `<sheets-dir>/chords/<song-slug>.chords.json`, prüfen mit
+  `pnpm chords:validate <ordner>`; Beispiele in `examples/chords/`
 - **Views pro Gerät**: Performance (Bühne), Setlist (MD), Lyrics-Teleprompter
   (Akkordzeilen + Auto-Scroll, **beat-synchron aus MIDI-Clips**), Mixer
   (Volume/Mute/Solo), **Canvas** (eigene Steuer-Oberfläche mit Buttons/OSC/

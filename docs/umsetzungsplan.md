@@ -119,3 +119,136 @@ Seitenleiste rechts statt darunter“ (`tabletSetlistSidebar`, nur localStorage,
 Standard aus). Greift nur im Probemodus bei Querformat mit 1024–1366 px Breite;
 dann steht die kompakte Setlist als 15rem-Spalte rechts neben der
 Section-Anzeige. Logik: `packages/client/src/performanceLayout.ts`.
+
+## Open job for Claude Code on Patrick's Mac: transcribe the E-Sheets
+
+> Self-contained job description (English) for a Claude Code run on
+> Patrick's own laptop (macOS). It does **not** run on the cloud box where
+> the chord-strip PR was built: the PDFs only exist on the Mac.
+
+### Goal
+
+Turn every "E-Sheet" (PDF with beat-by-beat chords per song) into one
+chord file per song, so the **Akkord-Laufband** (chord strip in the
+Performance view, `packages/client/src/components/ChordStrip.tsx`) can
+scroll the chords in sync with playback.
+
+### Where things are
+
+- **E-Sheet PDFs**: in `~/Downloads` and in the Ableton set folder (the
+  folder of the Live set the setlist is built from). The app's sheets folder
+  is `<data-dir>/sheets`, or whatever the host was started with via
+  `--sheets-dir` (see `packages/server/src/config.ts`,
+  `packages/server/src/hostApp.ts` → `sheetsDir`; the host logs
+  `Sheets: N PDF(s) in <dir>` at startup). `--data-dir` defaults to
+  `./unableset-data` relative to where the host was started; the README
+  recommends putting it into the Live project folder.
+- Find candidates:
+  ```bash
+  find ~/Downloads ~/Music ~/Documents -iname '*.pdf' 2>/dev/null | rg -i 'sheet|chart|akkord|chord'
+  mdfind -onlyin ~ 'kMDItemFSName == "*.pdf"c' | rg -i 'sheet|chart'
+  mdfind -onlyin ~ 'kMDItemFSName == "*.als"' | rg -iv 'backup'   # Live sets → their folders
+  ps aux | rg 'unableset|packages/server/dist/index.js'             # running host: see --data-dir / --sheets-dir
+  ```
+- If the sheets/set folder cannot be identified with certainty, **ask
+  Patrick** to confirm it (Settings → "Projekte", or the folder the
+  Sheets tab shows) before writing anything.
+- Song list: the running host serves it at `http://localhost:4400/api/state`
+  (`songs[].title`, `songs[].sections[]` with `name`, `startBeat`,
+  `lengthBeats`; active setlist in `setlists[]`). Without a running host,
+  ask Patrick for the setlist/Ablauf CSV.
+
+### Where the chord files go
+
+`<sheets-dir>/chords/<song-slug>.chords.json` — one file per song, next
+to the PDFs. `<song-slug>` = `chordFileSlug(title)` from
+`packages/shared/src/chords.ts` (lower case, accents removed, other
+characters → `-`; `Wie schön du bist` → `wie-schon-du-bist`). The host
+reads the folder on every `GET /api/chords` request, so files appear in
+the app at the next song change without a restart. Matching to a song:
+`songId` (if set) → `song` title (compact compare, like sheet matching)
+→ file slug.
+
+### Steps
+
+1. Locate all E-Sheet PDFs (commands above). Make a list.
+2. Match each PDF to a setlist song using the sheet naming rules
+   (`sheetMatchScore` / `matchSheet` / `autoSheetFile` in
+   `packages/shared/src/sheets.ts`: key and "Sheet" tokens are ignored,
+   medleys `A-B` / `A+B` count part by part, song parts `04.2_…` inherit
+   from `04.1_…`). A PDF that covers a medley gets one chord file per
+   song part. Unmatched PDFs go to the report.
+3. Read each PDF: `pdftotext -layout file.pdf -` first (`brew install
+   poppler`); if that yields no usable text (scan), render pages
+   (`pdftoppm -r 150 -png file.pdf /tmp/page`) and look at the images, or
+   OCR (`ocrmypdf` / `tesseract`). Chord charts are often images — check
+   the rendered page even if text extraction "worked".
+4. Transcribe beat-by-beat chords per section (schema below). Use the
+   song's section names from Live (`/api/state` → `sections[].name`) so the
+   chart sections snap to the locators; repeated names are matched by
+   occurrence (`Chorus` #2 → second `Chorus` locator). Check that each
+   section's bars × beats-per-bar equals the Live section length
+   (`lengthBeats`); if not, note it in the report instead of forcing it.
+5. Write `<sheets-dir>/chords/<song-slug>.chords.json` per song.
+6. Validate every file:
+   ```bash
+   pnpm chords:validate "<sheets-dir>/chords"     # absolute path; folder or single files
+   ```
+   (builds `@unableset/shared`, then runs `scripts/chords-validate.mjs`;
+   exits 1 if any file is invalid). Fix until all are valid.
+7. Do **not** guess: list unreadable or ambiguous passages (blurry scan,
+   unclear repeat signs, chord between two beats, section not in Live) in
+   the report.
+8. Commit on a new branch in this repo (e.g. `chords/e-sheets`): the
+   report as `docs/e-sheet-report.md` and — only after Patrick confirms
+   they may be versioned — copies of the chord files under `chords/` at
+   the repo root. Open a PR with `gh pr create`. No merge, no push to
+   `main`. The app reads the files from the sheets folder, not from the
+   repo.
+
+### Schema (`ChordChart`, `packages/shared/src/chords.ts`)
+
+- `version`: `1`
+- `song`: song title as in the setlist (required)
+- `songId`: optional exact id (`slug@startBeat`), wins over the title
+- `key`: optional, e.g. `"A"`, `"F#m"`
+- `timeSig`: `[numerator, denominator]`, default `[4, 4]`
+- `source`: optional, e.g. the PDF file name
+- `sections[]`: `name`, `bars` **or** `lengthBeats` (quarter-note beats;
+  both allowed if they agree), `chords[]` of `{ "beat", "chord" }` —
+  `beat` is relative to the section start, in quarter-note beats,
+  fractional allowed (`2.5` = the "and" of beat 3), strictly increasing,
+  inside the section. A chord holds until the next one (also across a
+  section boundary); `chords: []` is allowed (break).
+- Chord spelling: root `A`–`G` + `#`/`b`, quality without spaces, optional
+  slash bass: `C`, `Am7`, `F/A`, `Bbmaj7`, `C#m7b5`, `Gsus4`, `N.C.`.
+  No German `H` (write `B`; German `B` = `Bb`), no lower-case roots.
+
+```json
+{
+  "version": 1,
+  "song": "Wie schön du bist",
+  "key": "C",
+  "timeSig": [4, 4],
+  "source": "WieSchönDuBist_C_Sheet.pdf",
+  "sections": [
+    { "name": "Intro", "bars": 2, "chords": [{ "beat": 0, "chord": "C" }, { "beat": 4, "chord": "F/A" }] },
+    { "name": "Verse 1", "bars": 4, "chords": [{ "beat": 0, "chord": "Am7" }, { "beat": 8, "chord": "Bbmaj7" }, { "beat": 14, "chord": "G" }] }
+  ]
+}
+```
+
+Working examples for the demo session: `examples/chords/` (copy them to
+`<data-dir>/sheets/chords/` and run `pnpm simulator` + the host).
+
+### Acceptance criteria
+
+- Every E-Sheet PDF is transcribed or listed as skipped with a reason.
+- Every chord file passes `pnpm chords:validate`.
+- Section names match the song's section names/locators in the set where
+  possible; deviations are listed.
+- Bar/beat counts add up to the section length (Live `lengthBeats`).
+- Chords are spelled consistently (see above).
+- No copyrighted lyrics copied beyond what is needed to identify a section.
+- A short report (in the PR description): songs done, songs skipped (with
+  reason), open/ambiguous passages per song.

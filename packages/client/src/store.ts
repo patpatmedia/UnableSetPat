@@ -53,6 +53,7 @@ interface AppState {
   performanceSetlist: boolean;
   rehearsalMode: boolean;
   tabletSetlistSidebar: boolean;
+  chordStrip: boolean;
   /** Setlist-Bearbeiten (Reihenfolge, Einträge) — startet immer gesperrt, nicht gespeichert. */
   setlistEditing: boolean;
 
@@ -65,6 +66,7 @@ interface AppState {
   setPerformanceSetlist(enabled: boolean): void;
   setRehearsalMode(enabled: boolean): void;
   setTabletSetlistSidebar(enabled: boolean): void;
+  setChordStrip(enabled: boolean): void;
   setSetlistEditing(editing: boolean): void;
 }
 
@@ -95,6 +97,7 @@ export const useAppStore = create<AppState>((set) => ({
   performanceSetlist: prefs.performanceSetlist,
   rehearsalMode: prefs.rehearsalMode,
   tabletSetlistSidebar: prefs.tabletSetlistSidebar,
+  chordStrip: prefs.chordStrip,
   setlistEditing: false,
 
   setConnection: (connection) => set({ connection }),
@@ -187,6 +190,10 @@ export const useAppStore = create<AppState>((set) => ({
     set({ tabletSetlistSidebar });
     persistPrefs();
   },
+  setChordStrip: (chordStrip) => {
+    set({ chordStrip });
+    persistPrefs();
+  },
   setSetlistEditing: (setlistEditing) => set({ setlistEditing }),
 }));
 
@@ -270,7 +277,7 @@ export function selectTotalBeats(state: AppState): number {
 }
 
 function persistPrefs(): void {
-  const { view, locked, ttsEnabled, performanceSetlist, rehearsalMode, tabletSetlistSidebar } =
+  const { view, locked, ttsEnabled, performanceSetlist, rehearsalMode, tabletSetlistSidebar, chordStrip } =
     useAppStore.getState();
-  savePrefs({ view, locked, ttsEnabled, performanceSetlist, rehearsalMode, tabletSetlistSidebar });
+  savePrefs({ view, locked, ttsEnabled, performanceSetlist, rehearsalMode, tabletSetlistSidebar, chordStrip });
 }
