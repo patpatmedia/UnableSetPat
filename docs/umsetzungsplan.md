@@ -197,3 +197,26 @@ there is a toggle **Live / Bearbeiten** in the Performance view.
   back to the playback display), duplicate songs in a setlist (cursor keeps
   the clicked entry), MIDI/OSC remote actions (`oscRemote`, MIDI mappings) run
   on the host and are **not** affected by the client-side guard.
+
+## Deferred / not decided
+
+Ideas that Patrick has explicitly parked. Nothing here is planned or in
+progress; do not build it unless Patrick asks again.
+
+### Control pads with Ableton (to-do item „Pads steuern mit ableset?“)
+
+Status: **deferred, not decided.** Patrick does not want to build this for now.
+
+The idea as it was noted:
+
+- The first eight tracks of the Live set, with their volume controllable from
+  the app (and thus in Ableton).
+- Track names shown small and compact in the performance view.
+- Optionally a level meter per track (unclear whether the bridge/AbletonOSC can
+  deliver this at all).
+- Two or three parameters per track that can be changed from the app.
+
+Open questions if it is picked up later: which tracks count as „pads“ (fixed
+first eight vs. configurable), what the AbletonOSC bridge can read and write for
+volume, meters and device parameters, and where this fits in the performance
+layout without crowding the transport and section views.
