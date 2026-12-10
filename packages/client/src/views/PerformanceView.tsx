@@ -39,7 +39,7 @@ function LiveBarBeat() {
   const isPlaying = useAppStore((s) => s.transport.isPlaying);
   const { bar, beat } = songBarBeat(findSongAtBeat(songs, position), position, timeSig);
   return (
-    <div className="flex items-center justify-end gap-3">
+    <div className="flex items-center justify-start gap-3 sm:justify-end">
       <BeatFlash beat={beat} isPlaying={isPlaying} />
       <p className="text-6xl font-bold tabular-nums" data-testid="bar-beat">
         {bar}
@@ -134,10 +134,10 @@ export function PerformanceView() {
     >
     <div className="flex min-w-0 flex-col gap-4">
       <section
-        className="rounded-2xl border border-stage-border bg-stage-surface p-6"
+        className="rounded-2xl border border-stage-border bg-stage-surface p-4 sm:p-6"
         style={display?.color ? { borderColor: display.color } : undefined}
       >
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-start sm:justify-between">
           {program ? (
             <div className="min-w-0 flex-1" data-testid="performance-program">
               <p className="text-sm font-bold uppercase tracking-widest text-stage-warn">Programmpunkt</p>
@@ -304,7 +304,7 @@ export function PerformanceView() {
             ) : null}
           </div>
           )}
-          <div className="text-right font-mono">
+          <div className="shrink-0 font-mono sm:text-right">
             <LiveBarBeat />
             <p className="mt-1 text-stage-muted tabular-nums">
               {transport.bpm.toFixed(1)} BPM · {transport.timeSig[0]}/{transport.timeSig[1]} ·{' '}
