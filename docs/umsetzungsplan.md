@@ -81,3 +81,31 @@ Die sechs Punkte aus dem Brief, mit Empfehlung:
   Tempo + Polling-Position; Latenz wird ab M2 gemessen und geloggt.
 - **iPadOS-PWA-Eigenheiten** (Wake-Lock, WS im Hintergrund) werden ab M4 auf
   echter Hardware getestet.
+
+## Vorschau: Notiz der nächsten Section (Unable-Set-To-do 8, 10.12.2026)
+
+Wunsch Patrick: „Notiz von nächster Sektion schon anzeigen".
+
+**Geliefert:** In der Performance-/Probe-Ansicht erscheint ab der **Hälfte der
+aktuellen Section** (zeitbasiert: Position ≥ Start + Länge/2) rechts neben der
+Section-Notiz eine kleine Vorschau: `→`, Name der nächsten Section und deren
+Notiz in kleiner Schrift, mit kurzem Einblenden. Am Section-Übergang gleitet
+die Vorschau nach links an die Stelle der aktuellen Notiz, die alte Notiz
+blendet aus. Ab der Hälfte der neuen Section beginnt es von vorn.
+
+- Logik als reine Funktionen in `packages/client/src/nextSectionPreview.ts`
+  (Unit-Tests daneben), Markup in `components/SectionNoteWithPreview.tsx`;
+  `PerformanceView.tsx` umschließt die bestehende Section-Notiz nur damit.
+- Animiert wird per Web Animations API, damit die Notiz samt Inline-Editor
+  (Probemodus) nie neu gemountet wird.
+
+**Entscheidungen zu Randfällen:**
+
+| Fall | Verhalten |
+|---|---|
+| Letzte Section des Songs | keine Vorschau (Song-Übergänge deckt „Danach"/„Nächster Song" ab) |
+| Nächste Section ohne Notiz | **keine Vorschau** — nur der Name wäre Rauschen; der Name steht ohnehin im Fortschrittsbalken |
+| Sections mit Länge 0 | sind nie „aktuell" und werden als „nächste" übersprungen |
+| Seek/Sprung, Queue-Sprung, Songwechsel, Stop, Loop-Rücksprung | Zustand folgt nur der Playhead-Position, **keine** Animation (laufende werden abgebrochen). Animiert wird nur beim normalen Weiterlaufen (laufendes Playback, Schritt 0–2 Beats zwischen zwei Updates) |
+| `prefers-reduced-motion: reduce` | kein Einblenden/Gleiten, sofortiger Wechsel |
+| Aktuelle Section ohne Notiz | Vorschau erscheint trotzdem (rechts, bzw. auf schmalen Displays darunter) |
