@@ -4,6 +4,9 @@
  * scrollen pausiert das Mitlaufen kurz; Tippen springt wie in der Setlist
  * (Song cuen bzw. Programmpunkt auswählen). Reines Frontend, pro Gerät
  * abschaltbar (Settings → Dieses Gerät).
+ *
+ * `compact`: schmale Seitenleiste fürs iPad quer im Probemodus — einzeilige
+ * Zeilen (Titel + Tonart), bleibt beim Scrollen der Ansicht stehen.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -15,7 +18,7 @@ import { formatBeatsAsDuration } from '../format.js';
 /** So lange folgt die Liste nach eigenem Scrollen nicht mehr automatisch. */
 const MANUAL_SCROLL_PAUSE_MS = 8000;
 
-export function PerformanceSetlist() {
+export function PerformanceSetlist({ compact = false }: { compact?: boolean } = {}) {
   const state = useAppStore((s) => s);
   const setlist = selectActiveSetlist(state);
   const { engine, locked } = state;
@@ -69,11 +72,18 @@ export function PerformanceSetlist() {
 
   return (
     <section
-      className="flex min-w-0 flex-col rounded-2xl border border-stage-border bg-stage-surface p-3"
+      className={`flex min-w-0 flex-col rounded-2xl border border-stage-border bg-stage-surface ${
+        compact ? 'sticky top-2 p-2' : 'p-3'
+      }`}
       data-testid="performance-setlist"
+      data-compact={compact ? 'true' : undefined}
     >
       <div className="mb-2 flex items-center justify-between gap-2 px-1">
-        <h2 className="truncate text-sm font-bold uppercase tracking-wider text-stage-muted">{setlist.name}</h2>
+        <h2
+          className={`truncate font-bold uppercase tracking-wider text-stage-muted ${compact ? 'text-xs' : 'text-sm'}`}
+        >
+          {setlist.name}
+        </h2>
         {!following ? (
           <button
             type="button"
@@ -84,7 +94,7 @@ export function PerformanceSetlist() {
             }}
             className="shrink-0 rounded-lg border border-stage-border px-2 py-1 text-xs text-stage-accent hover:bg-stage-surface-2"
           >
-            ↧ Aktuelle Position
+            {compact ? '↧ Aktuell' : '↧ Aktuelle Position'}
           </button>
         ) : null}
       </div>
@@ -92,7 +102,9 @@ export function PerformanceSetlist() {
         ref={listRef}
         onWheel={onManualScroll}
         onTouchMove={onManualScroll}
-        className="relative max-h-[19.5rem] space-y-1 overflow-y-auto overscroll-contain pr-1 xl:max-h-[calc(100dvh-14rem)]"
+        className={`relative space-y-1 overflow-y-auto overscroll-contain pr-1 ${
+          compact ? 'max-h-[calc(100dvh-10rem)]' : 'max-h-[19.5rem] xl:max-h-[calc(100dvh-14rem)]'
+        }`}
       >
         {entries.map((entry, index) => {
           const isCurrent = index === currentIndex;
@@ -119,7 +131,9 @@ export function PerformanceSetlist() {
                   if (program) send({ type: 'selectEntry', entryId: entry.entryId });
                   else if (song) send({ type: 'queue', songId: song.id, entryId: entry.entryId });
                 }}
-                className={`flex w-full items-start gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors ${
+                className={`flex w-full rounded-lg border text-left transition-colors ${
+                  compact ? 'min-h-10 items-center gap-1.5 px-2 py-1.5' : 'items-start gap-2 px-2.5 py-2'
+                } ${
                   isQueued
                     ? 'border-stage-warn bg-stage-warn/10'
                     : isCurrent
@@ -131,15 +145,28 @@ export function PerformanceSetlist() {
                         : 'border-stage-border bg-stage-surface hover:bg-stage-surface-2'
                 } ${played && !isCurrent ? 'opacity-50' : ''}`}
               >
-                <span className="w-6 shrink-0 pt-0.5 text-right font-mono text-sm text-stage-muted">{index + 1}</span>
+                <span
+                  className={`shrink-0 text-right font-mono text-stage-muted ${
+                    compact ? 'w-5 text-xs' : 'w-6 pt-0.5 text-sm'
+                  }`}
+                >
+                  {index + 1}
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
                     {program ? (
-                      <span className="shrink-0 rounded bg-stage-warn/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-stage-warn">
-                        PROGRAMM
+                      <span
+                        className="shrink-0 rounded bg-stage-warn/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-stage-warn"
+                        title="Programmpunkt"
+                      >
+                        {compact ? 'P' : 'PROGRAMM'}
                       </span>
                     ) : null}
-                    <span className={`truncate font-semibold ${isCurrent ? 'text-base' : 'text-sm'}`}>
+                    <span
+                      className={`truncate ${isCurrent ? 'font-bold' : 'font-semibold'} ${
+                        isCurrent && !compact ? 'text-base' : 'text-sm'
+                      }`}
+                    >
                       {played ? <span className="mr-1 text-stage-ok">✓</span> : null}
                       {title}
                     </span>
@@ -148,9 +175,13 @@ export function PerformanceSetlist() {
                         STOP
                       </span>
                     ) : null}
-                    {isQueued ? <span className="shrink-0 text-xs font-bold text-stage-warn">⤳ als Nächstes</span> : null}
+                    {isQueued ? (
+                      <span className="shrink-0 text-xs font-bold text-stage-warn" title="als Nächstes">
+                        {compact ? '⤳' : '⤳ als Nächstes'}
+                      </span>
+                    ) : null}
                   </span>
-                  {song?.musicalKey || detail ? (
+                  {!compact && (song?.musicalKey || detail) ? (
                     <span className="block truncate text-xs text-stage-muted">
                       {song?.musicalKey ? (
                         <span className="mr-2 font-bold text-stage-accent">{song.musicalKey}</span>
@@ -159,7 +190,11 @@ export function PerformanceSetlist() {
                     </span>
                   ) : null}
                 </span>
-                {song ? (
+                {compact ? (
+                  song?.musicalKey ? (
+                    <span className="shrink-0 text-xs font-bold text-stage-accent">{song.musicalKey}</span>
+                  ) : null
+                ) : song ? (
                   <span className="shrink-0 pt-0.5 font-mono text-xs text-stage-muted tabular-nums">
                     {song.lengthBeats > 0 ? formatBeatsAsDuration(song.lengthBeats, song.bpm ?? bpm) : ''}
                   </span>

@@ -33,6 +33,8 @@ export function SettingsView() {
   const setPerformanceSetlist = useAppStore((s) => s.setPerformanceSetlist);
   const rehearsalMode = useAppStore((s) => s.rehearsalMode);
   const setRehearsalMode = useAppStore((s) => s.setRehearsalMode);
+  const tabletSetlistSidebar = useAppStore((s) => s.tabletSetlistSidebar);
+  const setTabletSetlistSidebar = useAppStore((s) => s.setTabletSetlistSidebar);
   const chordStrip = useAppStore((s) => s.chordStrip);
   const setChordStrip = useAppStore((s) => s.setChordStrip);
   const setTtsEnabled = useAppStore((s) => s.setTtsEnabled);
@@ -136,6 +138,13 @@ export function SettingsView() {
           testId="performance-setlist-toggle"
           checked={performanceSetlist}
           onChange={setPerformanceSetlist}
+        />
+        <Toggle
+          label="iPad quer (Probemodus): Songs als schmale Seitenleiste rechts statt darunter"
+          testId="tablet-setlist-sidebar-toggle"
+          checked={tabletSetlistSidebar}
+          disabled={!performanceSetlist}
+          onChange={setTabletSetlistSidebar}
         />
         <Toggle
           label="Akkord-Laufband in der Performance-Ansicht (nur für Songs mit Akkord-Datei im Ordner sheets/chords)"
