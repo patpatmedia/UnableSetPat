@@ -27,6 +27,7 @@ import { SongProgress } from '../components/SongProgress.js';
 import { TransportControls } from '../components/TransportControls.js';
 import { PerformanceSetlist } from '../components/PerformanceSetlist.js';
 import { InlineEdit } from '../components/InlineEdit.js';
+import { SectionNoteWithPreview } from '../components/SectionNoteWithPreview.js';
 import { setProgramField, setSectionNote, setSongOverride } from '../setlistEdit.js';
 import { announceSong } from '../tts.js';
 import { useLivePosition } from '../hooks/useLivePosition.js';
@@ -224,6 +225,7 @@ export function PerformanceView() {
                 {display?.description ?? ''}
               </p>
             )}
+            <SectionNoteWithPreview song={progressSong} positionBeats={transport.positionBeats} isPlaying={transport.isPlaying}>
             {currentSection && (currentSection.note || canEditSection) ? (
               <InlineEdit
                 value={currentSection.note ?? ''}
@@ -251,6 +253,7 @@ export function PerformanceView() {
                 </p>
               </InlineEdit>
             ) : null}
+            </SectionNoteWithPreview>
             {canEditSong && display?.description ? (
               <InlineEdit
                 value={display.description}
