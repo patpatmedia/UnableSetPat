@@ -33,6 +33,8 @@ export function SettingsView() {
   const setPerformanceSetlist = useAppStore((s) => s.setPerformanceSetlist);
   const rehearsalMode = useAppStore((s) => s.rehearsalMode);
   const setRehearsalMode = useAppStore((s) => s.setRehearsalMode);
+  const tabletSetlistSidebar = useAppStore((s) => s.tabletSetlistSidebar);
+  const setTabletSetlistSidebar = useAppStore((s) => s.setTabletSetlistSidebar);
   const setTtsEnabled = useAppStore((s) => s.setTtsEnabled);
   const clockRules = useAppStore((s) => s.clockRules);
   const bridge = useAppStore((s) => s.bridge);
@@ -134,6 +136,13 @@ export function SettingsView() {
           testId="performance-setlist-toggle"
           checked={performanceSetlist}
           onChange={setPerformanceSetlist}
+        />
+        <Toggle
+          label="iPad quer (Probemodus): Songs als schmale Seitenleiste rechts statt darunter"
+          testId="tablet-setlist-sidebar-toggle"
+          checked={tabletSetlistSidebar}
+          disabled={!performanceSetlist}
+          onChange={setTabletSetlistSidebar}
         />
         <Toggle
           label="TTS-Ansage bei Songwechsel (In-Ear-Assistenz, lokal)"

@@ -81,3 +81,13 @@ Die sechs Punkte aus dem Brief, mit Empfehlung:
   Tempo + Polling-Position; Latenz wird ab M2 gemessen und geloggt.
 - **iPadOS-PWA-Eigenheiten** (Wake-Lock, WS im Hintergrund) werden ab M4 auf
   echter Hardware getestet.
+
+## Notiz: iPad-Layout – Songs als Seitenleiste (To-do 5)
+
+Punkt 5 aus Patricks Liste „Unable Set Änderungen“ („ablauf auf ipad links
+einblenden klein? ipad layout besser?“) ist als geräteeigene Option umgesetzt:
+Settings → Dieses Gerät → „iPad quer (Probemodus): Songs als schmale
+Seitenleiste rechts statt darunter“ (`tabletSetlistSidebar`, nur localStorage,
+Standard aus). Greift nur im Probemodus bei Querformat mit 1024–1366 px Breite;
+dann steht die kompakte Setlist als 15rem-Spalte rechts neben der
+Section-Anzeige. Logik: `packages/client/src/performanceLayout.ts`.
