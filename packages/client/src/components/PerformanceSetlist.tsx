@@ -8,8 +8,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isProgramEntry } from '@unableset/shared';
-import { resolveEntry, selectActiveSetlist, useAppStore } from '../store.js';
-import { send } from '../ws.js';
+import { resolveEntry, selectActiveSetlist, selectPlaybackMode, useAppStore } from '../store.js';
+import { navigate } from '../navigation.js';
 import { formatBeatsAsDuration } from '../format.js';
 
 /** So lange folgt die Liste nach eigenem Scrollen nicht mehr automatisch. */
@@ -24,6 +24,8 @@ export function PerformanceSetlist() {
   const entries = useMemo(() => setlist?.entries ?? [], [setlist]);
   const currentIndex = entries.findIndex((entry) => entry.entryId === engine.currentEntryId);
   const queuedEntryId = engine.queued?.entryId;
+  // Probemodus „Bearbeiten": Tippen setzt nur die Ansicht, markiert wird der angezeigte Eintrag
+  const viewEntryId = selectPlaybackMode(state) === 'edit' ? state.viewCursor?.entryId : undefined;
 
   const listRef = useRef<HTMLOListElement>(null);
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
@@ -97,6 +99,7 @@ export function PerformanceSetlist() {
         {entries.map((entry, index) => {
           const isCurrent = index === currentIndex;
           const isQueued = entry.entryId === queuedEntryId;
+          const isViewed = entry.entryId === viewEntryId;
           const played = engine.playedEntryIds.includes(entry.entryId);
           const program = isProgramEntry(entry) ? entry : undefined;
           const song = program ? undefined : resolveEntry(state, entry);
@@ -115,10 +118,7 @@ export function PerformanceSetlist() {
                 disabled={locked || (!program && !song)}
                 data-testid={`performance-entry-${index}`}
                 aria-current={isCurrent ? 'true' : undefined}
-                onClick={() => {
-                  if (program) send({ type: 'selectEntry', entryId: entry.entryId });
-                  else if (song) send({ type: 'queue', songId: song.id, entryId: entry.entryId });
-                }}
+                onClick={() => navigate({ kind: 'entry', entryId: entry.entryId })}
                 className={`flex w-full items-start gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors ${
                   isQueued
                     ? 'border-stage-warn bg-stage-warn/10'
@@ -129,7 +129,9 @@ export function PerformanceSetlist() {
                       : program
                         ? 'border-dashed border-stage-border bg-stage-surface-2/60'
                         : 'border-stage-border bg-stage-surface hover:bg-stage-surface-2'
-                } ${played && !isCurrent ? 'opacity-50' : ''}`}
+                } ${played && !isCurrent ? 'opacity-50' : ''} ${
+                  isViewed ? 'outline-2 outline-dashed outline-offset-1 outline-stage-accent' : ''
+                }`}
               >
                 <span className="w-6 shrink-0 pt-0.5 text-right font-mono text-sm text-stage-muted">{index + 1}</span>
                 <span className="min-w-0 flex-1">
@@ -149,6 +151,11 @@ export function PerformanceSetlist() {
                       </span>
                     ) : null}
                     {isQueued ? <span className="shrink-0 text-xs font-bold text-stage-warn">⤳ als Nächstes</span> : null}
+                    {isViewed ? (
+                      <span className="shrink-0 text-xs font-bold text-stage-accent" data-testid="performance-entry-viewed">
+                        ✎ angezeigt
+                      </span>
+                    ) : null}
                   </span>
                   {song?.musicalKey || detail ? (
                     <span className="block truncate text-xs text-stage-muted">

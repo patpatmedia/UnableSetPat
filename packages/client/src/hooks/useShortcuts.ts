@@ -3,11 +3,14 @@
  *   Space  Play/Continue ↔ Stop      →/N  nächster Song cuen
  *   Enter  gequeueten Sprung sofort   ←/P  vorheriger Song cuen
  *   Esc    Queue verwerfen            S    Stop
+ * Im Probemodus „Bearbeiten" blättern ←/→ nur die Ansicht; Enter/Esc gehen
+ * nicht an den Host (Guard in `ws.ts`).
  */
 
 import { useEffect } from 'react';
 import { useAppStore } from '../store.js';
 import { send } from '../ws.js';
+import { stepSong } from '../navigation.js';
 
 export function useShortcuts(): void {
   useEffect(() => {
@@ -34,11 +37,11 @@ export function useShortcuts(): void {
           break;
         case 'ArrowRight':
         case 'n':
-          send({ type: 'nextSong' });
+          stepSong(1);
           break;
         case 'ArrowLeft':
         case 'p':
-          send({ type: 'prevSong' });
+          stepSong(-1);
           break;
         case 's':
           send({ type: 'command', command: { action: 'stop' } });

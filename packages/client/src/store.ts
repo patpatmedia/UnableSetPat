@@ -21,6 +21,7 @@ import {
   type TrackInfo,
   type TransportState,
 } from '@unableset/shared';
+import { cursorFromPlayback, effectiveMode, type PlaybackMode, type ViewCursor } from './editMode.js';
 
 export type ConnectionState = 'connecting' | 'open' | 'closed';
 export type ViewTab =
@@ -98,6 +99,13 @@ interface AppState {
   rehearsalMode: boolean;
   /** Setlist-Bearbeiten (Reihenfolge, Einträge) — startet immer gesperrt, nicht gespeichert. */
   setlistEditing: boolean;
+  /**
+   * Rehearsal mode only: `live` jumps in Ableton, `edit` only moves the local
+   * view cursor. Not persisted — every reload starts in `live`.
+   */
+  playbackMode: PlaybackMode;
+  /** Local display position in edit mode (never sent to the host). */
+  viewCursor: ViewCursor | undefined;
 
   setConnection(connection: ConnectionState): void;
   setLatency(latencyMs: number): void;
@@ -108,6 +116,8 @@ interface AppState {
   setPerformanceSetlist(enabled: boolean): void;
   setRehearsalMode(enabled: boolean): void;
   setSetlistEditing(editing: boolean): void;
+  setPlaybackMode(mode: PlaybackMode): void;
+  setViewCursor(cursor: ViewCursor | undefined): void;
 }
 
 const prefs = loadPrefs();
@@ -137,6 +147,8 @@ export const useAppStore = create<AppState>((set) => ({
   performanceSetlist: prefs.performanceSetlist,
   rehearsalMode: prefs.rehearsalMode,
   setlistEditing: false,
+  playbackMode: 'live',
+  viewCursor: undefined,
 
   setConnection: (connection) => set({ connection }),
   setLatency: (latencyMs) => set({ latencyMs }),
@@ -221,15 +233,38 @@ export const useAppStore = create<AppState>((set) => ({
     persistPrefs();
   },
   setRehearsalMode: (rehearsalMode) => {
-    set({ rehearsalMode });
+    // Leaving rehearsal mode always returns to live (and drops the cursor)
+    set(rehearsalMode ? { rehearsalMode } : { rehearsalMode, playbackMode: 'live', viewCursor: undefined });
     persistPrefs();
   },
   setSetlistEditing: (setlistEditing) => set({ setlistEditing }),
+  setPlaybackMode: (playbackMode) =>
+    set((state) =>
+      playbackMode === 'edit'
+        ? {
+            playbackMode,
+            // Start editing where the playhead is
+            viewCursor: cursorFromPlayback({
+                entryId: state.engine.currentEntryId,
+                songId: state.transport.currentSongId,
+                sectionId: state.transport.currentSectionId,
+                positionBeats: state.transport.positionBeats,
+              }),
+          }
+        : // Back to live: the display follows the playhead again, cursor discarded
+          { playbackMode, viewCursor: undefined },
+    ),
+  setViewCursor: (viewCursor) => set({ viewCursor }),
 }));
 
 // ---------------------------------------------------------------------------
 // Abgeleitete Selektoren
 // ---------------------------------------------------------------------------
+
+/** Live or edit: edit only counts while rehearsal mode is on and the view is unlocked. */
+export function selectPlaybackMode(state: AppState): PlaybackMode {
+  return effectiveMode(state.rehearsalMode && !state.locked, state.playbackMode);
+}
 
 export function selectActiveSetlist(state: AppState): Setlist | undefined {
   return state.setlists.find((setlist) => setlist.id === state.activeSetlistId);

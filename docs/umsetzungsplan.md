@@ -81,3 +81,94 @@ Die sechs Punkte aus dem Brief, mit Empfehlung:
   Tempo + Polling-Position; Latenz wird ab M2 gemessen und geloggt.
 - **iPadOS-PWA-Eigenheiten** (Wake-Lock, WS im Hintergrund) werden ab M4 auf
   echter Hardware getestet.
+
+## Open job: Edit mode in rehearsal mode (Probemodus)
+
+*Self-contained job description for a future Claude Code run (English on
+purpose). Requested by Patrick, 10.12.2026. Base logic is delivered on branch
+`feat/rehearsal-edit-mode`; see "Delivered" vs "Remaining" below.*
+
+### Goal
+
+Patrick wants to prepare notes anywhere in the set during rehearsal without
+moving Ableton. In rehearsal mode (Settings → Dieses Gerät → Probemodus)
+there is a toggle **Live / Bearbeiten** in the Performance view.
+
+- **Live mode** (default): behaves as before. Clicking a song (setlist panel)
+  or a section (progress bar) cues/jumps in Ableton.
+- **Edit mode („Bearbeiten“)**: you can jump anywhere — songs and sections,
+  including other songs — **without changing Ableton**. The display shows the
+  state at the jumped-to position (song, section, song notes, section notes,
+  ending, „Danach“, later chords …). Section notes and song notes can be
+  edited there. The sections themselves are **read-only** (no rename, move,
+  delete or length change; no setlist reorder).
+- **Transport exception:** in edit mode **Play, Pause (= Continue) and Stop**
+  stay fully functional and keep sending their transport commands to Ableton,
+  because they do not change the material. **All other clicks** in edit mode
+  are navigation (local view cursor) or note editing only and send no
+  Ableton/AbleSet command (no cue, jump, „Jetzt“, „Nächster Takt“, Prev/Next,
+  loop, played-marker, setlist structure change, project open, mixer, raw OSC).
+
+### Acceptance criteria
+
+1. In rehearsal mode (unlocked view) the Performance view shows a
+   Live/Bearbeiten switch (`role="radiogroup"`, German labels). Without
+   rehearsal mode, or with the view locked, the app behaves exactly as before
+   (effective mode is always `live`).
+2. Live mode: every click sends the same messages as before (song entry →
+   `queue`, program item → `selectEntry`, section → `queue` with `sectionId`).
+3. Edit mode: clicking a setlist entry or a section only moves a local view
+   cursor (`entryId` + `songId` + `sectionId`); no message is sent to the host.
+4. Edit mode: jumping into another song works; the display (title, section,
+   notes, ending, „Danach“, progress bar highlight) follows the cursor.
+   Unknown/out-of-range ids leave the cursor unchanged; an unknown section in
+   a known song falls back to the song start.
+5. Edit mode: Play, Continue and Stop (buttons, Space/S shortcuts, canvas
+   commands) still reach Ableton; the display stays on the cursor.
+6. Edit mode: queue/jump/next-bar/prev/next/loop/markPlayed/setlist structure
+   messages are never sent, whatever code path tries (central guard).
+7. Edit mode: song notes, description, ending, „Danach“, section notes and
+   program-item title/notes can be edited at the cursor position and are saved
+   through the existing `setlistUpdate` path; a setlist update that changes
+   anything else (order, entries, other overrides, `sections`) is blocked.
+8. Prev/Next (buttons, ←/→, N/P) in edit mode step the cursor through the
+   setlist instead of cueing in Ableton.
+9. Switching back to Live discards the cursor; the display returns to the
+   playback position. Leaving rehearsal mode also resets to Live.
+10. The edit mode is not persisted: a reload always starts in Live.
+
+### Delivered by the base-logic PR (`feat/rehearsal-edit-mode`)
+
+- `packages/client/src/editMode.ts` (pure, no I/O) + `editMode.test.ts`:
+  `classifyMessage` / `isMessageAllowed` (transport / navigation / noteEdit /
+  structure / session), `isNoteOnlyChange`, `canEditInMode`, `handleClick`,
+  `moveCursor`, `stepCursor`, `resolveDisplay`, `cursorFromPlayback`.
+- Store: `playbackMode` (`live | edit`, not persisted), `viewCursor`,
+  `selectPlaybackMode` (edit only while rehearsal mode is on and unlocked).
+- `ws.ts`: central send guard — in edit mode only transport (play / continue /
+  stop), note-only setlist updates and housekeeping (ping, settings, refreshes)
+  leave the client.
+- `navigation.ts`: `navigate()` / `stepSong()` used by the setlist panel,
+  progress bar, Prev/Next buttons and ←/→ shortcuts.
+- Performance view: Live/Bearbeiten switch, display driven by the cursor,
+  playhead only on the playing song, „✎ angezeigt“ marker in the setlist
+  panel, jump buttons in the queue banner and „Loop beenden“ disabled/hidden.
+- E2E: `Probemodus Bearbeiten: …` in `e2e/stage-flows.spec.ts`.
+
+### Remaining
+
+- UI polish: clearer visual difference between playing and viewed position
+  (e.g. second marker in the progress bar), a „zur Live-Position“ shortcut
+  inside edit mode, indicator on other tabs while edit mode is active (the
+  guard is global, the switch only lives in the Performance view).
+- Show chords at the cursor once the chord-scroll PR (`feat/chord-scroll`)
+  lands; Lyrics/Sheets views could follow the cursor too.
+- Test against real Ableton Live (AbletonOSC) on stage hardware.
+- iPad/touch: tap targets in the progress bar, no accidental edit opening while
+  navigating, long-press behaviour.
+- Decide whether to persist the mode (currently deliberately not persisted).
+- Keyboard shortcut to toggle Live/Bearbeiten; ↑/↓ for prev/next section.
+- Edge cases: cursor after a locator reload when ids change (currently falls
+  back to the playback display), duplicate songs in a setlist (cursor keeps
+  the clicked entry), MIDI/OSC remote actions (`oscRemote`, MIDI mappings) run
+  on the host and are **not** affected by the client-side guard.

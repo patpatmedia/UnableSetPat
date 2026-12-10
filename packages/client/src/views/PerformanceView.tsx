@@ -16,12 +16,13 @@ import {
 import {
   resolveEntry,
   selectActiveSetlist,
-  selectCurrentEntry,
   selectNextSongEntry,
+  selectPlaybackMode,
   selectRemainingBeats,
   selectSongById,
   useAppStore,
 } from '../store.js';
+import { resolveDisplay, type PlaybackMode } from '../editMode.js';
 import { formatBeatsAsDuration, formatTimecode } from '../format.js';
 import { SongProgress } from '../components/SongProgress.js';
 import { TransportControls } from '../components/TransportControls.js';
@@ -80,8 +81,23 @@ export function PerformanceView() {
   // erzeugen, würden mit useSyncExternalStore endlos re-rendern.
   const state = useAppStore((s) => s);
   const transport = state.transport;
-  const currentSong = selectSongById(state, transport.currentSongId);
-  const currentEntry = selectCurrentEntry(state);
+  const activeSetlist = selectActiveSetlist(state);
+  // Probemodus „Bearbeiten": Anzeige folgt dem lokalen Cursor statt dem Playhead
+  const mode = selectPlaybackMode(state);
+  const editing = mode === 'edit';
+  const view = resolveDisplay(
+    mode,
+    state.viewCursor,
+    {
+      entryId: state.engine.currentEntryId,
+      songId: transport.currentSongId,
+      positionBeats: transport.positionBeats,
+    },
+    { songs: state.songs, entries: activeSetlist?.entries ?? [] },
+  );
+  const currentSong = selectSongById(state, view.songId);
+  const playingSong = selectSongById(state, transport.currentSongId);
+  const currentEntry = activeSetlist?.entries.find((entry) => entry.entryId === view.entryId);
   const resolvedCurrent = currentEntry ? resolveEntry(state, currentEntry) : undefined;
   // Programmpunkt (Begrüßung, Predigt …): wird groß gezeigt, solange er „dran" ist
   const program = isProgramEntry(currentEntry) ? currentEntry : undefined;
@@ -92,7 +108,6 @@ export function PerformanceView() {
   const ttsEnabled = state.ttsEnabled;
 
   const display = program ? undefined : (resolvedCurrent ?? currentSong);
-  const activeSetlist = selectActiveSetlist(state);
   const afterwards = display
     ? afterwardsForEntry(activeSetlist?.entries ?? [], currentEntry?.entryId, display)
     : undefined;
@@ -100,7 +115,7 @@ export function PerformanceView() {
   const progressSong =
     resolvedCurrent && currentSong && resolvedCurrent.id === currentSong.id ? resolvedCurrent : currentSong;
   const currentSection = progressSong
-    ? sectionAtBeat(progressSong, transport.positionBeats)
+    ? sectionAtBeat(progressSong, view.positionBeats)
     : undefined;
 
   // Probemodus: nur bearbeitbar, was zu einem Eintrag der aktiven Setlist gehört
@@ -114,11 +129,12 @@ export function PerformanceView() {
   const editSong = (key: 'description' | 'notes' | 'ending' | 'afterwards', value: string) => {
     if (activeSetlist && songEntryId) setSongOverride(activeSetlist, songEntryId, key, value);
   };
-  const songRemaining = currentSong && !program
-    ? Math.max(0, currentSong.startBeat + currentSong.lengthBeats - transport.positionBeats)
+  const songRemaining = playingSong && (editing || !program)
+    ? Math.max(0, playingSong.startBeat + playingSong.lengthBeats - transport.positionBeats)
     : 0;
 
-  const announced = program ? program.title : display?.title;
+  // Vorlesen nur für die echte Position, nicht beim Blättern im Bearbeiten-Modus
+  const announced = editing ? undefined : program ? program.title : display?.title;
   useEffect(() => {
     announceSong(announced, ttsEnabled);
   }, [announced, ttsEnabled]);
@@ -133,6 +149,7 @@ export function PerformanceView() {
       data-testid="performance-view"
     >
     <div className="flex min-w-0 flex-col gap-4">
+      {rehearsal ? <ModeSwitch mode={mode} onChange={state.setPlaybackMode} /> : null}
       <section
         className="rounded-2xl border border-stage-border bg-stage-surface p-4 sm:p-6"
         style={display?.color ? { borderColor: display.color } : undefined}
@@ -187,10 +204,10 @@ export function PerformanceView() {
           ) : (
           <div className="min-w-0 flex-1">
             <p className="text-sm uppercase tracking-widest text-stage-muted">
-              Aktueller Song
+              {editing ? 'Angezeigter Song' : 'Aktueller Song'}
               {canEditSong ? (
                 <span className="ml-3 rounded bg-stage-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-stage-accent">
-                  PROBEMODUS · Klick auf Text bearbeitet
+                  {editing ? 'BEARBEITEN · Ableton unverändert' : 'PROBEMODUS · Klick auf Text bearbeitet'}
                 </span>
               ) : null}
             </p>
@@ -293,7 +310,7 @@ export function PerformanceView() {
                 <p
                   data-testid="performance-afterwards"
                   className={
-                    afterwardsDue(display, transport.positionBeats)
+                    afterwardsDue(display, view.positionBeats)
                       ? 'mt-3 rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold'
                       : 'mt-1 text-stage-muted'
                   }
@@ -315,7 +332,12 @@ export function PerformanceView() {
 
         {currentSong && !program ? (
           <div className="mt-5">
-            <SongProgress song={progressSong ?? currentSong} big />
+            <SongProgress
+              song={progressSong ?? currentSong}
+              big
+              entryId={currentEntry?.entryId}
+              viewSectionId={editing ? currentSection?.id : undefined}
+            />
           </div>
         ) : null}
 
@@ -338,6 +360,50 @@ export function PerformanceView() {
       <TransportControls />
     </div>
     {state.performanceSetlist ? <PerformanceSetlist /> : null}
+    </div>
+  );
+}
+
+/** Probemodus: Live (Klick springt in Ableton) ↔ Bearbeiten (nur Ansicht + Notizen). */
+function ModeSwitch({ mode, onChange }: { mode: PlaybackMode; onChange: (mode: PlaybackMode) => void }) {
+  const options: { value: PlaybackMode; label: string; hint: string }[] = [
+    { value: 'live', label: 'Live', hint: 'Klick springt in Ableton' },
+    { value: 'edit', label: 'Bearbeiten', hint: 'Klick zeigt nur an, Ableton bleibt, wo es ist' },
+  ];
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <div
+        role="radiogroup"
+        aria-label="Probemodus: Live oder Bearbeiten"
+        className="inline-flex rounded-full border border-stage-border bg-stage-surface-2 p-1"
+        data-testid="rehearsal-mode-switch"
+      >
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={mode === option.value}
+            title={option.hint}
+            data-testid={`rehearsal-mode-${option.value}`}
+            onClick={() => onChange(option.value)}
+            className={`min-h-11 rounded-full px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-accent ${
+              mode === option.value
+                ? option.value === 'edit'
+                  ? 'bg-stage-warn/20 text-stage-warn'
+                  : 'bg-stage-accent/20 text-stage-accent'
+                : 'text-stage-muted'
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      {mode === 'edit' ? (
+        <p className="text-sm text-stage-muted" role="status" data-testid="rehearsal-edit-hint">
+          Klicks springen nicht in Ableton – nur Play, Stop und Continue steuern weiter.
+        </p>
+      ) : null}
     </div>
   );
 }

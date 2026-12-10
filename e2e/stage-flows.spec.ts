@@ -276,3 +276,44 @@ test('Probemodus: Notizen und Section-Notiz direkt in der Performance-Ansicht be
   await expect(page.getByTestId('edit-notes')).toHaveCount(0);
   await expect(page.getByTestId('performance-view').getByText('Probe: Einsatz Chor nach 4 Takten').first()).toBeVisible();
 });
+
+test('Probemodus Bearbeiten: woanders hinspringen und Notizen schreiben, ohne Ableton zu bewegen', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('btn-stop').click();
+  await page.getByTestId('tab-setlist').click();
+  await page.getByTestId('setlist-select').selectOption({ label: 'Alle Songs' });
+  await page.getByTestId('entry-queue-0').click(); // Neonlicht
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').check();
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Neonlicht/);
+
+  await page.getByTestId('rehearsal-mode-edit').click();
+  await expect(page.getByTestId('rehearsal-mode-edit')).toHaveAttribute('aria-checked', 'true');
+
+  // In einen anderen Song und dort in eine Section: nur die Anzeige wechselt
+  await page.getByTestId('performance-entry-1').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Sturmfahrt/);
+  await page.getByTestId('song-progress').getByRole('button').nth(1).click(); // Drop
+  await expect(page.getByTestId('queue-banner')).toHaveCount(0);
+
+  await page.getByTestId('edit-section-note').click();
+  await page.getByTestId('edit-section-note-input').fill('Drop: alle rein');
+  await page.getByTestId('edit-section-note-input').press('Control+Enter');
+  await expect(page.getByTestId('performance-section-note')).toContainText('Drop: alle rein');
+
+  // Play/Stop gehen weiter an Ableton, die Anzeige bleibt beim Cursor
+  await page.getByTestId('btn-play').click();
+  await expect(page.getByText('PLAYING')).toBeVisible();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Sturmfahrt/);
+  await page.getByTestId('btn-stop').click();
+  await expect(page.getByText('STOPPED')).toBeVisible();
+
+  // Zurück auf Live: Anzeige wieder an der Playback-Position, nichts wurde gecuet
+  await page.getByTestId('rehearsal-mode-live').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Neonlicht/);
+  await expect(page.getByTestId('queue-banner')).toHaveCount(0);
+
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').uncheck();
+});

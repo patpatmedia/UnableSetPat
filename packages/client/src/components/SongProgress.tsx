@@ -1,19 +1,35 @@
 /**
  * Fortschrittsbalken des aktuellen Songs mit Section-Segmenten + Labels.
  * Gequeuete Sections werden hervorgehoben; Klick cuet eine Section (wenn
- * nicht gesperrt).
+ * nicht gesperrt). Im Probemodus „Bearbeiten" setzt der Klick nur die
+ * Ansicht (`viewSectionId`), Ableton bleibt unberührt.
  */
 
 import type { Section, Song } from '@unableset/shared';
-import { useAppStore } from '../store.js';
-import { send } from '../ws.js';
+import { selectPlaybackMode, useAppStore } from '../store.js';
+import { navigate } from '../navigation.js';
 
-export function SongProgress({ song, big = false }: { song: Song; big?: boolean }) {
+export function SongProgress({
+  song,
+  big = false,
+  entryId,
+  viewSectionId,
+}: {
+  song: Song;
+  big?: boolean;
+  /** Setlist entry the song belongs to (keeps the edit cursor on it). */
+  entryId?: string | undefined;
+  /** Edit mode: section shown in the view (highlighted instead of the playing one). */
+  viewSectionId?: string | undefined;
+}) {
   const transport = useAppStore((s) => s.transport);
   const locked = useAppStore((s) => s.locked);
   const engine = useAppStore((s) => s.engine);
+  const editing = useAppStore((s) => selectPlaybackMode(s) === 'edit');
+  // Playhead only on the song that is actually playing (edit mode can show another one)
+  const showPlayhead = !editing || transport.currentSongId === song.id;
 
-  const progress = song.lengthBeats > 0
+  const progress = showPlayhead && song.lengthBeats > 0
     ? Math.min(1, Math.max(0, (transport.positionBeats - song.startBeat) / song.lengthBeats))
     : 0;
 
@@ -26,7 +42,7 @@ export function SongProgress({ song, big = false }: { song: Song; big?: boolean 
       <div className={`relative flex w-full overflow-hidden rounded-lg ${big ? 'h-16' : 'h-10'}`}>
         {segments.map((section) => {
           const width = song.lengthBeats > 0 ? (section.lengthBeats / song.lengthBeats) * 100 : 100;
-          const isCurrent = transport.currentSectionId === section.id;
+          const isCurrent = editing ? viewSectionId === section.id : transport.currentSectionId === section.id;
           const isQueued = transport.queuedSectionId === section.id;
           const isLooped = engine.loopSectionId === section.id;
           return (
@@ -34,10 +50,9 @@ export function SongProgress({ song, big = false }: { song: Song; big?: boolean 
               key={section.id}
               type="button"
               disabled={locked}
+              aria-current={editing && isCurrent ? 'location' : undefined}
               title={section.note ? `${section.name}: ${section.note}` : section.name}
-              onClick={() =>
-                send({ type: 'queue', songId: song.id, sectionId: section.id })
-              }
+              onClick={() => navigate({ kind: 'section', songId: song.id, sectionId: section.id, entryId })}
               style={{ width: `${width}%` }}
               className={`relative h-full border-r border-stage-bg text-left transition-colors last:border-r-0 ${
                 isQueued
