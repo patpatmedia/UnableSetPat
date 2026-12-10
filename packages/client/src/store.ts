@@ -23,54 +23,10 @@ import {
 } from '@unableset/shared';
 import { cursorFromPlayback, effectiveMode, type PlaybackMode, type ViewCursor } from './editMode.js';
 
+import { loadPrefs, savePrefs, type ViewTab } from './prefs.js';
+
+export type { ViewTab } from './prefs.js';
 export type ConnectionState = 'connecting' | 'open' | 'closed';
-export type ViewTab =
-  | 'performance'
-  | 'setlist'
-  | 'sheets'
-  | 'lyrics'
-  | 'mixer'
-  | 'canvas'
-  | 'settings';
-
-/** Pro Gerät gespeicherte, unkritische Präferenzen (localStorage). */
-interface LocalPrefs {
-  view: ViewTab;
-  locked: boolean;
-  ttsEnabled: boolean;
-  /** Setlist neben/unter der Performance-Ansicht (Standard: an). */
-  performanceSetlist: boolean;
-  /** Probemodus: Notizen in der Performance-Ansicht per Klick bearbeiten. */
-  rehearsalMode: boolean;
-}
-
-const DEFAULT_PREFS: LocalPrefs = {
-  view: 'performance',
-  locked: false,
-  ttsEnabled: false,
-  performanceSetlist: true,
-  rehearsalMode: false,
-};
-
-const PREFS_KEY = 'unableset-prefs';
-
-function loadPrefs(): LocalPrefs {
-  try {
-    const raw = localStorage.getItem(PREFS_KEY);
-    if (raw) return { ...DEFAULT_PREFS, ...(JSON.parse(raw) as Partial<LocalPrefs>) };
-  } catch {
-    // localStorage kann fehlen (Private Mode) — Defaults reichen
-  }
-  return { ...DEFAULT_PREFS };
-}
-
-function savePrefs(prefs: LocalPrefs): void {
-  try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-  } catch {
-    // unkritisch
-  }
-}
 
 interface AppState {
   connection: ConnectionState;
@@ -97,6 +53,8 @@ interface AppState {
   ttsEnabled: boolean;
   performanceSetlist: boolean;
   rehearsalMode: boolean;
+  tabletSetlistSidebar: boolean;
+  chordStrip: boolean;
   /** Setlist-Bearbeiten (Reihenfolge, Einträge) — startet immer gesperrt, nicht gespeichert. */
   setlistEditing: boolean;
   /**
@@ -115,6 +73,8 @@ interface AppState {
   setTtsEnabled(enabled: boolean): void;
   setPerformanceSetlist(enabled: boolean): void;
   setRehearsalMode(enabled: boolean): void;
+  setTabletSetlistSidebar(enabled: boolean): void;
+  setChordStrip(enabled: boolean): void;
   setSetlistEditing(editing: boolean): void;
   setPlaybackMode(mode: PlaybackMode): void;
   setViewCursor(cursor: ViewCursor | undefined): void;
@@ -146,6 +106,8 @@ export const useAppStore = create<AppState>((set) => ({
   ttsEnabled: prefs.ttsEnabled,
   performanceSetlist: prefs.performanceSetlist,
   rehearsalMode: prefs.rehearsalMode,
+  tabletSetlistSidebar: prefs.tabletSetlistSidebar,
+  chordStrip: prefs.chordStrip,
   setlistEditing: false,
   playbackMode: 'live',
   viewCursor: undefined,
@@ -235,6 +197,14 @@ export const useAppStore = create<AppState>((set) => ({
   setRehearsalMode: (rehearsalMode) => {
     // Leaving rehearsal mode always returns to live (and drops the cursor)
     set(rehearsalMode ? { rehearsalMode } : { rehearsalMode, playbackMode: 'live', viewCursor: undefined });
+    persistPrefs();
+  },
+  setTabletSetlistSidebar: (tabletSetlistSidebar) => {
+    set({ tabletSetlistSidebar });
+    persistPrefs();
+  },
+  setChordStrip: (chordStrip) => {
+    set({ chordStrip });
     persistPrefs();
   },
   setSetlistEditing: (setlistEditing) => set({ setlistEditing }),
@@ -342,6 +312,7 @@ export function selectTotalBeats(state: AppState): number {
 }
 
 function persistPrefs(): void {
-  const { view, locked, ttsEnabled, performanceSetlist, rehearsalMode } = useAppStore.getState();
-  savePrefs({ view, locked, ttsEnabled, performanceSetlist, rehearsalMode });
+  const { view, locked, ttsEnabled, performanceSetlist, rehearsalMode, tabletSetlistSidebar, chordStrip } =
+    useAppStore.getState();
+  savePrefs({ view, locked, ttsEnabled, performanceSetlist, rehearsalMode, tabletSetlistSidebar, chordStrip });
 }

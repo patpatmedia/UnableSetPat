@@ -277,6 +277,43 @@ test('Probemodus: Notizen und Section-Notiz direkt in der Performance-Ansicht be
   await expect(page.getByTestId('performance-view').getByText('Probe: Einsatz Chor nach 4 Takten').first()).toBeVisible();
 });
 
+test('Vorschau nächste Section: ab Sectionhälfte „→ Name + Notiz", beim Übergang wird sie zur aktuellen Notiz', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('btn-stop').click();
+  await page.getByTestId('tab-setlist').click();
+  await page.getByTestId('setlist-select').selectOption({ label: 'Alle Songs' });
+  await page.getByTestId('entry-queue-0').click(); // Neonlicht, Playhead im Intro (Beat 0–16)
+
+  // Notiz für „Verse 1" (Beat 16–48) im Probemodus setzen
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').check();
+  await page.getByTestId('tab-performance').click();
+  const segments = page.getByTestId('song-progress').getByRole('button');
+  await segments.filter({ hasText: 'Verse 1' }).click();
+  await page.getByTestId('edit-section-note').click();
+  await page.getByTestId('edit-section-note-input').fill('Chor setzt ein');
+  await page.getByTestId('edit-section-note-input').press('Control+Enter');
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').uncheck();
+  await page.getByTestId('tab-performance').click();
+
+  // Zurück an den Intro-Anfang: vor der Hälfte keine Vorschau
+  await segments.filter({ hasText: 'Intro' }).click();
+  await expect(page.getByTestId('next-section-preview')).toHaveCount(0);
+
+  // 120 BPM: Hälfte des Intros nach ~4 s, Übergang nach ~8 s
+  await page.getByTestId('btn-play').click();
+  const preview = page.getByTestId('next-section-preview');
+  await expect(preview).toBeVisible({ timeout: 8000 });
+  await expect(page.getByTestId('next-section-preview-name')).toHaveText('Verse 1');
+  await expect(page.getByTestId('next-section-preview-note')).toHaveText('Chor setzt ein');
+
+  // Übergang: Verse 1 ist aktuell, ihre Notiz steht vorn; Chorus hat keine Notiz → keine Vorschau
+  await expect(page.getByTestId('performance-section-note')).toContainText('Chor setzt ein', { timeout: 8000 });
+  await expect(preview).toHaveCount(0);
+  await page.getByTestId('btn-stop').click();
+});
+
 test('Probemodus Bearbeiten: woanders hinspringen und Notizen schreiben, ohne Ableton zu bewegen', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('btn-stop').click();

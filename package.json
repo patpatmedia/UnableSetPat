@@ -40,6 +40,7 @@
     "test:e2e": "playwright test",
     "simulator": "node packages/bridge/dist/simulator-cli.js",
     "screenshots": "node scripts/screenshots.mjs",
+    "chords:validate": "pnpm --silent --filter @unableset/shared build && node scripts/chords-validate.mjs",
     "bundle:server": "node scripts/bundle-server.mjs",
     "dist:desktop": "pnpm build && pnpm bundle:server"
   },

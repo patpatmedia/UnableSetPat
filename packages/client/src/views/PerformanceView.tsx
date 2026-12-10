@@ -1,6 +1,7 @@
 /**
  * Performance-View (Bühne): großer aktueller Song, Section-Fortschritt,
- * Bar/Beat + Beat-Flash, Restzeiten, nächster Song. Bewusst reduziert.
+ * Bar/Beat + Beat-Flash, Restzeiten, nächster Song, optional Akkord-Laufband.
+ * Bewusst reduziert.
  */
 
 import { useEffect, useReducer, useRef, useState } from 'react';
@@ -25,9 +26,11 @@ import {
 import { resolveDisplay, type PlaybackMode } from '../editMode.js';
 import { formatBeatsAsDuration, formatTimecode } from '../format.js';
 import { SongProgress } from '../components/SongProgress.js';
+import { ChordStrip } from '../components/ChordStrip.js';
 import { TransportControls } from '../components/TransportControls.js';
 import { PerformanceSetlist } from '../components/PerformanceSetlist.js';
 import { InlineEdit } from '../components/InlineEdit.js';
+import { SectionNoteWithPreview } from '../components/SectionNoteWithPreview.js';
 import { setProgramField, setSongOverride } from '../setlistEdit.js';
 import {
   NOTE_EDITOR_CLOSED,
@@ -40,6 +43,17 @@ import {
 import { send } from '../ws.js';
 import { announceSong } from '../tts.js';
 import { useLivePosition } from '../hooks/useLivePosition.js';
+import { useViewportSize } from '../hooks/useViewportSize.js';
+import { resolvePerformanceLayout, type PerformanceLayout } from '../performanceLayout.js';
+
+/** Grid of the whole view per setlist layout. */
+const LAYOUT_CLASSES: Record<PerformanceLayout, string> = {
+  hidden: 'flex flex-col gap-4',
+  // Existing behavior: setlist below, from `xl` (1280 px) on as 26rem column right
+  default: 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_26rem] xl:items-start',
+  // iPad landscape (Probemodus, opt-in): narrow compact column right
+  sidebar: 'grid grid-cols-[minmax(0,1fr)_15rem] items-start gap-3',
+};
 
 /** Bar.beat counter running smoothly between Live's ~100 ms position updates. */
 function LiveBarBeat() {
@@ -117,6 +131,14 @@ export function PerformanceView() {
   const queuedSong = selectSongById(state, transport.queuedSongId);
   const remainingBeats = selectRemainingBeats(state);
   const ttsEnabled = state.ttsEnabled;
+  const viewport = useViewportSize();
+  const layout = resolvePerformanceLayout({
+    performanceSetlist: state.performanceSetlist,
+    rehearsalMode: state.rehearsalMode,
+    tabletSetlistSidebar: state.tabletSetlistSidebar,
+    viewportWidth: viewport.width,
+    viewportHeight: viewport.height,
+  });
 
   const display = program ? undefined : (resolvedCurrent ?? currentSong);
   const afterwards = display
@@ -159,14 +181,7 @@ export function PerformanceView() {
   }, [announced, ttsEnabled]);
 
   return (
-    <div
-      className={
-        state.performanceSetlist
-          ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_26rem] xl:items-start'
-          : 'flex flex-col gap-4'
-      }
-      data-testid="performance-view"
-    >
+    <div className={LAYOUT_CLASSES[layout]} data-testid="performance-view" data-layout={layout}>
     <div className="flex min-w-0 flex-col gap-4">
       {rehearsal ? <ModeSwitch mode={mode} onChange={state.setPlaybackMode} /> : null}
       <section
@@ -248,6 +263,7 @@ export function PerformanceView() {
                 {display?.description ?? ''}
               </p>
             )}
+            <SectionNoteWithPreview song={progressSong} positionBeats={transport.positionBeats} isPlaying={transport.isPlaying}>
             {noteSection && (noteSection.note || canEditSection || openTarget) ? (
               <InlineEdit
                 value={noteSection.note ?? ''}
@@ -279,6 +295,7 @@ export function PerformanceView() {
                 </p>
               </InlineEdit>
             ) : null}
+            </SectionNoteWithPreview>
             {canEditSong && display?.description ? (
               <InlineEdit
                 value={display.description}
@@ -380,9 +397,12 @@ export function PerformanceView() {
         </div>
       </section>
 
+      {/* Akkord-Laufband: nur mit Akkord-Datei zum Song (sonst rendert es nichts) */}
+      {state.chordStrip && !program ? <ChordStrip /> : null}
+
       <TransportControls />
     </div>
-    {state.performanceSetlist ? <PerformanceSetlist /> : null}
+    {layout === 'hidden' ? null : <PerformanceSetlist compact={layout === 'sidebar'} />}
     </div>
   );
 }
