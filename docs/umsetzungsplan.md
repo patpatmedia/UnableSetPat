@@ -109,3 +109,13 @@ blendet aus. Ab der Hälfte der neuen Section beginnt es von vorn.
 | Seek/Sprung, Queue-Sprung, Songwechsel, Stop, Loop-Rücksprung | Zustand folgt nur der Playhead-Position, **keine** Animation (laufende werden abgebrochen). Animiert wird nur beim normalen Weiterlaufen (laufendes Playback, Schritt 0–2 Beats zwischen zwei Updates) |
 | `prefers-reduced-motion: reduce` | kein Einblenden/Gleiten, sofortiger Wechsel |
 | Aktuelle Section ohne Notiz | Vorschau erscheint trotzdem (rechts, bzw. auf schmalen Displays darunter) |
+
+## Notiz: iPad-Layout – Songs als Seitenleiste (To-do 5)
+
+Punkt 5 aus Patricks Liste „Unable Set Änderungen“ („ablauf auf ipad links
+einblenden klein? ipad layout besser?“) ist als geräteeigene Option umgesetzt:
+Settings → Dieses Gerät → „iPad quer (Probemodus): Songs als schmale
+Seitenleiste rechts statt darunter“ (`tabletSetlistSidebar`, nur localStorage,
+Standard aus). Greift nur im Probemodus bei Querformat mit 1024–1366 px Breite;
+dann steht die kompakte Setlist als 15rem-Spalte rechts neben der
+Section-Anzeige. Logik: `packages/client/src/performanceLayout.ts`.
