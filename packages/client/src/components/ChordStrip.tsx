@@ -25,7 +25,6 @@ import {
   songWithOverrides,
   stripBeatAt,
   visibleChordStripItems,
-  type ChordStripItem,
   type ChordStripViewport,
 } from '@unableset/shared';
 import { selectActiveSetlist, selectNextSongEntry, useAppStore } from '../store.js';
@@ -76,13 +75,10 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25 }: ChordStri
     const resolved = entry && entry.kind !== 'program' && entry.songId === song.id ? songWithOverrides(song, entry) : song;
     const nextSong = selectNextSongEntry(state, entry?.entryId)?.song;
     const continues = continuesIntoNextSong(resolved, nextSong, engine.queued !== undefined);
-    return {
-      key: resolved.musicalKey ?? chart.key,
-      ...buildChordStrip({
-        current: { song, chart },
-        ...(continues && nextSong ? { next: { song: nextSong, chart: chordChartForSong(nextSong, files) } } : {}),
-      }),
-    };
+    return buildChordStrip({
+      current: { song, chart },
+      ...(continues && nextSong ? { next: { song: nextSong, chart: chordChartForSong(nextSong, files) } } : {}),
+    });
   }, [song, files, songs, setlists, activeSetlistId, engine]);
 
   if (!song || !strip || strip.items.length === 0) return null;
@@ -99,12 +95,6 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25 }: ChordStri
   const offset = chordStripOffset(scrollBeat, viewport);
   const visible = width > 0 ? visibleChordStripItems(strip, scrollBeat, viewport) : [];
   const activeKey = currentChordItemKey(strip, stripBeat);
-  const chords = strip.items.filter((item): item is Extract<ChordStripItem, { kind: 'chord' }> => item.kind === 'chord');
-  const current = chords.find((item) => item.key === activeKey);
-  const upcoming = chords.find((item) => item.startBeat > stripBeat + 1e-6);
-  const section = strip.items.find(
-    (item) => item.kind === 'section' && item.startBeat <= stripBeat && stripBeat < item.endBeat,
-  );
 
   return (
     <section
@@ -112,27 +102,6 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25 }: ChordStri
       aria-label="Akkord-Laufband"
       data-testid="chord-strip"
     >
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <p className="text-sm uppercase tracking-widest text-stage-muted">Akkorde</p>
-        {section && section.kind === 'section' ? (
-          <p className="font-semibold text-stage-accent">{section.name}</p>
-        ) : null}
-        {strip.key ? (
-          <p className="text-stage-muted">
-            Tonart <span className="font-bold text-stage-accent">{strip.key}</span>
-          </p>
-        ) : null}
-        <p className="ml-auto text-lg tabular-nums" data-testid="chord-strip-now">
-          <span className="text-stage-muted">Jetzt </span>
-          <span className="font-black">{current?.chord ?? '–'}</span>
-          {upcoming ? (
-            <>
-              <span className="ml-3 text-stage-muted">Nächster </span>
-              <span className="font-bold">{upcoming.chord}</span>
-            </>
-          ) : null}
-        </p>
-      </div>
       <div ref={setContainer} className="relative h-24 overflow-hidden rounded-xl bg-stage-surface-2 sm:h-28" aria-hidden>
         <div
           className="absolute inset-y-0 left-0 will-change-transform"
