@@ -183,7 +183,7 @@ export function PerformanceView() {
   return (
     <div className={LAYOUT_CLASSES[layout]} data-testid="performance-view" data-layout={layout}>
     <div className="flex min-w-0 flex-col gap-4">
-      {rehearsal ? <ModeSwitch mode={mode} onChange={state.setPlaybackMode} /> : null}
+      {rehearsal ? <RehearsalBar mode={mode} /> : null}
       <section
         className="rounded-2xl border border-stage-border bg-stage-surface p-4 sm:p-6"
         style={display?.color ? { borderColor: display.color } : undefined}
@@ -288,9 +288,12 @@ export function PerformanceView() {
                   className="mt-3 whitespace-pre-line rounded-xl border-2 border-stage-accent bg-stage-accent/10 px-3 py-2 text-2xl font-semibold"
                   data-testid="performance-section-note"
                 >
-                  <span className="mr-3 text-sm font-bold uppercase tracking-wider text-stage-accent">
-                    {noteSection.name}
-                  </span>
+                  {/* Section-Name steht schon darüber; nur zeigen, wenn die Notiz zu einer anderen gehört */}
+                  {noteSection.id !== currentSection?.id ? (
+                    <span className="mr-3 text-sm font-bold uppercase tracking-wider text-stage-accent">
+                      {noteSection.name}
+                    </span>
+                  ) : null}
                   {noteSection.note}
                 </p>
               </InlineEdit>
@@ -408,40 +411,10 @@ export function PerformanceView() {
 }
 
 /** Probemodus: Live (Klick springt in Ableton) ↔ Bearbeiten (nur Ansicht + Notizen). */
-function ModeSwitch({ mode, onChange }: { mode: PlaybackMode; onChange: (mode: PlaybackMode) => void }) {
-  const options: { value: PlaybackMode; label: string; hint: string }[] = [
-    { value: 'live', label: 'Live', hint: 'Klick springt in Ableton' },
-    { value: 'edit', label: 'Bearbeiten', hint: 'Klick zeigt nur an, Ableton bleibt, wo es ist' },
-  ];
+/** Zeile über der Song-Karte im Probemodus: Hinweis im Bearbeiten-Modus + ⟳ (der Schalter sitzt im App-Kopf). */
+function RehearsalBar({ mode }: { mode: PlaybackMode }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <div
-        role="radiogroup"
-        aria-label="Probemodus: Live oder Bearbeiten"
-        className="inline-flex rounded-full border border-stage-border bg-stage-surface-2 p-1"
-        data-testid="rehearsal-mode-switch"
-      >
-        {options.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={mode === option.value}
-            title={option.hint}
-            data-testid={`rehearsal-mode-${option.value}`}
-            onClick={() => onChange(option.value)}
-            className={`min-h-11 rounded-full px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-accent ${
-              mode === option.value
-                ? option.value === 'edit'
-                  ? 'bg-stage-warn/20 text-stage-warn'
-                  : 'bg-stage-accent/20 text-stage-accent'
-                : 'text-stage-muted'
-            }`}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
       {mode === 'edit' ? (
         <p className="text-sm text-stage-muted" role="status" data-testid="rehearsal-edit-hint">
           Klicks springen nicht in Ableton – nur Play, Stop und Continue steuern weiter.
@@ -452,7 +425,6 @@ function ModeSwitch({ mode, onChange }: { mode: PlaybackMode; onChange: (mode: P
   );
 }
 
-/** Probemodus: kleines ⟳ rechts in der Modus-Zeile – liest die Ableton-Locators (inkl. SONG END) neu ein. */
 function RefreshLocatorsButton() {
   return (
     <button

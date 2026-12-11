@@ -4,6 +4,7 @@ import { TABS } from './tabs.js';
 import { useShortcuts } from './hooks/useShortcuts.js';
 import { useWakeLock } from './hooks/useWakeLock.js';
 import { StatusBadge } from './components/ui.js';
+import { RehearsalModeSwitch } from './components/RehearsalModeSwitch.js';
 import { PerformanceView } from './views/PerformanceView.js';
 import { SetlistView } from './views/SetlistView.js';
 import { LyricsView } from './views/LyricsView.js';
@@ -53,6 +54,7 @@ export default function App() {
             detail={bridge?.liveVersion ? `Live ${bridge.liveVersion}` : undefined}
           />
         </div>
+        <RehearsalModeSwitch />
         <button
           type="button"
           data-testid="lock-toggle"
