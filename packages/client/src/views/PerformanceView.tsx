@@ -410,33 +410,13 @@ export function PerformanceView() {
   );
 }
 
-/** Probemodus: Live (Klick springt in Ableton) ↔ Bearbeiten (nur Ansicht + Notizen). */
-/** Zeile über der Song-Karte im Probemodus: Hinweis im Bearbeiten-Modus + ⟳ (der Schalter sitzt im App-Kopf). */
+/** Hinweis über der Song-Karte im Bearbeiten-Modus (Schalter und ⟳ sitzen im App-Kopf). */
 function RehearsalBar({ mode }: { mode: PlaybackMode }) {
+  if (mode !== 'edit') return null;
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      {mode === 'edit' ? (
-        <p className="text-sm text-stage-muted" role="status" data-testid="rehearsal-edit-hint">
-          Klicks springen nicht in Ableton – nur Play, Stop und Continue steuern weiter.
-        </p>
-      ) : null}
-      <RefreshLocatorsButton />
-    </div>
-  );
-}
-
-function RefreshLocatorsButton() {
-  return (
-    <button
-      type="button"
-      onClick={() => send({ type: 'refreshLocators' })}
-      aria-label="Locators neu laden"
-      title="Locators neu laden"
-      data-testid="performance-refresh-locators"
-      className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-full text-lg text-stage-muted hover:bg-stage-surface-2 hover:text-stage-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-accent"
-    >
-      <span aria-hidden="true">⟳</span>
-    </button>
+    <p className="text-sm text-stage-muted" role="status" data-testid="rehearsal-edit-hint">
+      Klicks springen nicht in Ableton – nur Play, Stop und Continue steuern weiter.
+    </p>
   );
 }
 
