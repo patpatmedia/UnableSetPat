@@ -122,6 +122,11 @@ Section-Anzeige. Logik: `packages/client/src/performanceLayout.ts`.
 
 ## Open job for Claude Code on Patrick's Mac: transcribe the E-Sheets
 
+**Status 11.12.2026: done for 10 of 16 songs.** The chord files are in
+`~/Downloads/SHEETS/chords/`. Report with the skipped songs (Macht hoch die
+Tür: lyric sheet without bars) and the open passages:
+[`docs/e-sheet-report.md`](e-sheet-report.md).
+
 > Self-contained job description (English) for a Claude Code run on
 > Patrick's own laptop (macOS). It does **not** run on the cloud box where
 > the chord-strip PR was built: the PDFs only exist on the Mac.
