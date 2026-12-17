@@ -65,3 +65,26 @@ Datei (siehe unten).
 - **Taktarten:** Sie stammen aus dem AbleSet-Projektcache vom 11.11.2026. Alle
   Section-Längen gehen damit exakt auf. Wurden Taktwechsel im Set später
   geändert, bitte prüfen.
+
+## Nachtrag 17.12.2026: I speak Jesus statt Macht hoch die Tür 3 / I have decided
+
+Das Set wurde geändert (`AC_Heilig Abend 2026 Project` liegt jetzt auf dem
+Desktop). `08.1_Macht hoch die Tür 3` und `08.2 I Have decided` gibt es nicht
+mehr. Neu sind `08.1 I speak Jesus Aufruf + Gebet` (4725, Section
+`+LOOPFULL`, 16 Beats) und `08.2. I speak Jesus` (4741–4981, 4/4, 74 BPM).
+Das 07.2-Gebet hat jetzt `+LOOPFULL` (12 Beats) und „Last Time“ (10 Beats).
+
+- **Ablauf-CSV:** Die Zeilen 08.1/08.2 zeigen auf die neuen Locators.
+  Mit der alten CSV wären beide zu Programmpunkten ohne Playback geworden.
+- **Längere Enden:** O holy Night `End` 20→21, Joy to the World
+  `Big Ending` 20→40, Wie schön du bist (Bridge) `Big Ending` 21→63 Beats.
+  In den Akkord-Dateien ist nur die Länge angepasst (letzter Akkord bleibt liegen).
+- **Neue Akkord-Dateien** aus „Macht hoch die Tür + I speak Jesus.pdf“
+  (handschriftlich, Nashville-Zahlen, „B-Dur“ als H-Dur gelesen):
+  06.1, 06.2, 07, 07.2, 08.1, 08.2. Ein Takt im Sheet entspricht in 6/8
+  zwei Live-Takten (6 Beats). Alle 16 Dateien passen exakt auf die Live-Sections.
+- **Unsicher:** 06.1 Vers 1, Zeile 2, Takt 3 (1 oder 4, überschrieben; als 1
+  gelesen wie in V2/V3). 07.2 `+LOOPFULL` (12 Beats) und „Last Time“
+  (10 Beats): Das Sheet zeigt nur den 4-Takt-Loop 4 | 4 | 5 | 5, eingetragen
+  ist jeweils E (4) → F# (5). 07 „Teaser“ 21 + „Hold“ 6 Beats gegenüber
+  4 Sheet-Takten (24): Es ist ohnehin nur H/Hsus4.
