@@ -12,6 +12,7 @@ export function InlineEdit({
   editable,
   onSave,
   placeholder,
+  chipLabel,
   multiline = false,
   className = '',
   inputClassName = '',
@@ -23,8 +24,10 @@ export function InlineEdit({
   value: string;
   editable: boolean;
   onSave: (value: string) => void;
-  /** Erscheint nur im Probemodus, wenn noch kein Text da ist. */
+  /** Beschreibung des Felds (Tooltip des leeren Chips). */
   placeholder: string;
+  /** Kurzer Text des leeren Chips („+ Ending"); sonst `placeholder`. */
+  chipLabel?: string;
   multiline?: boolean;
   className?: string;
   inputClassName?: string;
@@ -64,6 +67,13 @@ export function InlineEdit({
     if (draft.trim() !== initial.current.trim()) onSave(draft);
     onClose?.();
   };
+  function open() {
+    finished.current = false;
+    initial.current = value;
+    setDraft(value);
+    setEditing(true);
+    onOpen?.();
+  }
   const cancel = () => {
     finished.current = true;
     setDraft(initial.current);
@@ -90,7 +100,8 @@ export function InlineEdit({
       className: `w-full rounded-lg border border-stage-accent bg-stage-surface-2 p-2 text-stage-text ${inputClassName}`,
     };
     return (
-      <div className={className}>
+      // Im Editor immer volle Breite (auch in einer Chip-Zeile, siehe unten)
+      <div className={`w-full basis-full ${className}`}>
         {multiline ? <textarea rows={3} {...shared} /> : <input {...shared} />}
         <p className="mt-1 text-[11px] text-stage-muted">
           {multiline ? '⌘/Strg+Enter speichern' : 'Enter speichern'} · Esc abbrechen · leer = löschen
@@ -99,25 +110,31 @@ export function InlineEdit({
     );
   }
 
+  // Leer: kompakter Chip statt einer ganzen Zeile — mehrere leere Felder
+  // passen so nebeneinander (Probemodus, Platz für die Transport-Leiste)
+  if (!value) {
+    return (
+      <button
+        type="button"
+        data-testid={testId}
+        onClick={open}
+        title={`${placeholder} – klicken zum Bearbeiten (Probemodus)`}
+        className="inline-block w-auto max-w-full truncate rounded-md border border-dashed border-stage-border px-2 py-0.5 text-left text-sm font-normal text-stage-muted/60 hover:border-stage-accent/60 hover:text-stage-accent"
+      >
+        + {chipLabel ?? placeholder}
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
       data-testid={testId}
-      onClick={() => {
-        finished.current = false;
-        initial.current = value;
-        setDraft(value);
-        setEditing(true);
-        onOpen?.();
-      }}
+      onClick={open}
       title="Klicken zum Bearbeiten (Probemodus)"
       className={`group block w-full rounded-lg border border-dashed border-transparent text-left hover:border-stage-accent/60 ${className}`}
     >
-      {value ? (
-        children
-      ) : (
-        <span className="text-base font-normal text-stage-muted/40 group-hover:text-stage-accent">+ {placeholder}</span>
-      )}
+      {children}
     </button>
   );
 }

@@ -16,6 +16,8 @@ import {
   type ChordChart,
   type ChordChartFile,
   type ChordStripViewport,
+  adaptiveChordPixelsPerBeat,
+  chordStripBasePixelsPerBeat,
 } from './chords.js';
 import type { Section, Song } from './types.js';
 
@@ -338,5 +340,44 @@ describe('layout', () => {
     expect(currentChordItemKey(strip, 30.5)).toBe('0:s2c1');
     expect(currentChordItemKey(strip, -2)).toBeUndefined();
     expect(currentChordItemKey(buildChordStrip({ current: { song: songA } }), 5)).toBeUndefined();
+  });
+});
+
+describe('Akkord-Laufband: Zoom', () => {
+  const chord = (key: string, startBeat: number, endBeat: number) =>
+    ({ kind: 'chord', key, chord: 'C', startBeat, endBeat, songIndex: 0 }) as const;
+  // Ganze Takte, dann ab Beat 32 Achtel-Wechsel (0,5 Beats)
+  const strip = {
+    songEndBeat: 64,
+    items: [
+      chord('a', 0, 16),
+      chord('b', 16, 32),
+      ...Array.from({ length: 8 }, (_, i) => chord(`f${i}`, 32 + i * 0.5, 32.5 + i * 0.5)),
+      chord('c', 36, 64),
+    ],
+  };
+
+  it('Basis-Zoom aus sichtbaren Takten', () => {
+    expect(chordStripBasePixelsPerBeat(800, 10)).toBe(20);
+    expect(chordStripBasePixelsPerBeat(800, 2)).toBe(100);
+  });
+
+  it('bleibt bei langsamen Wechseln auf dem Basis-Zoom', () => {
+    expect(adaptiveChordPixelsPerBeat(strip, 2, 20)).toBe(20);
+  });
+
+  it('zoomt bei schnellen Wechseln rein, höchstens maxFactor', () => {
+    expect(adaptiveChordPixelsPerBeat(strip, 31, 20)).toBe(60);
+    expect(adaptiveChordPixelsPerBeat(strip, 31, 20, { maxFactor: 10 })).toBe(128);
+  });
+
+  it('blendet weich ein: kein Sprung zwischen benachbarten Positionen', () => {
+    let previous = adaptiveChordPixelsPerBeat(strip, 0, 20);
+    for (let beat = 0; beat <= 48; beat += 0.25) {
+      const value = adaptiveChordPixelsPerBeat(strip, beat, 20);
+      expect(Math.abs(value - previous)).toBeLessThan(3);
+      previous = value;
+    }
+    expect(adaptiveChordPixelsPerBeat(strip, 50, 20)).toBe(20);
   });
 });

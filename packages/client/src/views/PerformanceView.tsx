@@ -28,6 +28,7 @@ import { formatBeatsAsDuration, formatTimecode } from '../format.js';
 import { SongProgress } from '../components/SongProgress.js';
 import { ChordStrip } from '../components/ChordStrip.js';
 import { TransportControls } from '../components/TransportControls.js';
+import { LoopBanner } from '../components/LoopBanner.js';
 import { PerformanceSetlist } from '../components/PerformanceSetlist.js';
 import { InlineEdit } from '../components/InlineEdit.js';
 import { SectionNoteWithPreview } from '../components/SectionNoteWithPreview.js';
@@ -174,6 +175,43 @@ export function PerformanceView() {
     ? Math.max(0, playingSong.startBeat + playingSong.lengthBeats - transport.positionBeats)
     : 0;
 
+  const songNotesEdit = (
+    <InlineEdit
+      value={display?.notes ?? ''}
+      editable={canEditSong}
+      multiline
+      placeholder="Song-Notiz (gilt für den ganzen Song)"
+      chipLabel="Song-Notiz"
+      className="mt-1"
+      testId="edit-notes"
+      onSave={(value) => editSong('notes', value)}
+    >
+      <p className="mt-1 whitespace-pre-line text-stage-warn">{display?.notes}</p>
+    </InlineEdit>
+  );
+  const afterwardsEdit = display ? (
+    <InlineEdit
+      value={afterwards ?? ''}
+      editable={canEditSong}
+      placeholder="Danach – was nach dem Song kommt (wird gegen Songende groß eingeblendet)"
+      chipLabel="Danach"
+      className="mt-1"
+      testId="edit-afterwards"
+      onSave={(value) => editSong('afterwards', value)}
+    >
+      <p
+        data-testid="performance-afterwards"
+        className={
+          afterwardsDue(display, view.positionBeats)
+            ? 'mt-3 rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold'
+            : 'mt-1 text-stage-muted'
+        }
+      >
+        <span className="font-black text-stage-warn">DANACH:</span> {afterwards}
+      </p>
+    </InlineEdit>
+  ) : null;
+
   // Vorlesen nur für die echte Position, nicht beim Blättern im Bearbeiten-Modus
   const announced = editing ? undefined : program ? program.title : display?.title;
   useEffect(() => {
@@ -184,6 +222,8 @@ export function PerformanceView() {
     <div className={LAYOUT_CLASSES[layout]} data-testid="performance-view" data-layout={layout}>
     <div className="flex min-w-0 flex-col gap-4">
       {rehearsal ? <RehearsalBar mode={mode} /> : null}
+      {/* Laufender Loop ganz oben – „Loop beenden" ist so immer ohne Scrollen erreichbar */}
+      <LoopBanner />
       <section
         className="rounded-2xl border border-stage-border bg-stage-surface p-4 sm:p-6"
         style={display?.color ? { borderColor: display.color } : undefined}
@@ -270,7 +310,8 @@ export function PerformanceView() {
                 editable={canEditSection || (rehearsal && openTarget !== undefined)}
                 multiline
                 placeholder={`Notiz nur für diese Section („${noteSection.name}") – erscheint, solange sie läuft`}
-                className="mt-3"
+                chipLabel="Section-Notiz"
+                className={noteSection.note || openTarget ? 'mt-3' : ''}
                 inputClassName="text-xl"
                 testId="edit-section-note"
                 onOpen={() => {
@@ -312,7 +353,8 @@ export function PerformanceView() {
               </InlineEdit>
             ) : null}
             {display?.musicalKey || display?.ending || canEditSong ? (
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-4 text-lg">
+              // Tonart, Ending und – im Probemodus – leere Felder als Chips in einer Zeile
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-lg">
                 {display?.musicalKey ? (
                   <span className="font-bold text-stage-accent">{display.musicalKey}</span>
                 ) : null}
@@ -320,6 +362,7 @@ export function PerformanceView() {
                   value={display?.ending ?? ''}
                   editable={canEditSong}
                   placeholder="Ending definieren"
+                  chipLabel="Ending"
                   className="w-auto min-w-48 flex-1"
                   testId="edit-ending"
                   onSave={(value) => editSong('ending', value)}
@@ -328,40 +371,12 @@ export function PerformanceView() {
                     <span className="font-bold text-stage-warn">ENDING:</span> {display?.ending}
                   </span>
                 </InlineEdit>
+                {canEditSong && !display?.notes ? songNotesEdit : null}
+                {canEditSong && display && !afterwards ? afterwardsEdit : null}
               </div>
             ) : null}
-            <InlineEdit
-              value={display?.notes ?? ''}
-              editable={canEditSong}
-              multiline
-              placeholder="Song-Notiz (gilt für den ganzen Song)"
-              className="mt-1"
-              testId="edit-notes"
-              onSave={(value) => editSong('notes', value)}
-            >
-              <p className="mt-1 whitespace-pre-line text-stage-warn">{display?.notes}</p>
-            </InlineEdit>
-            {display && (afterwards || canEditSong) ? (
-              <InlineEdit
-                value={afterwards ?? ''}
-                editable={canEditSong}
-                placeholder="Danach – was nach dem Song kommt (wird gegen Songende groß eingeblendet)"
-                className="mt-1"
-                testId="edit-afterwards"
-                onSave={(value) => editSong('afterwards', value)}
-              >
-                <p
-                  data-testid="performance-afterwards"
-                  className={
-                    afterwardsDue(display, view.positionBeats)
-                      ? 'mt-3 rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold'
-                      : 'mt-1 text-stage-muted'
-                  }
-                >
-                  <span className="font-black text-stage-warn">DANACH:</span> {afterwards}
-                </p>
-              </InlineEdit>
-            ) : null}
+            {display?.notes ? songNotesEdit : null}
+            {display && afterwards ? afterwardsEdit : null}
           </div>
           )}
           <div className="shrink-0 font-mono sm:text-right">
@@ -403,7 +418,7 @@ export function PerformanceView() {
       {/* Akkord-Laufband: nur mit Akkord-Datei zum Song (sonst rendert es nichts) */}
       {state.chordStrip && !program ? <ChordStrip /> : null}
 
-      <TransportControls />
+      <TransportControls showLoop={false} />
     </div>
     {layout === 'hidden' ? null : <PerformanceSetlist compact={layout === 'sidebar'} />}
     </div>

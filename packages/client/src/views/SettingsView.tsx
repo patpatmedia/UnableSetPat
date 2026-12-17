@@ -15,6 +15,7 @@ import { useAppStore } from '../store.js';
 import { send } from '../ws.js';
 import { Button, Card, Toggle } from '../components/ui.js';
 import { TABS } from '../tabs.js';
+import { CHORD_BARS_MAX, CHORD_BARS_MIN } from '../prefs.js';
 import { NamingHelpDialog } from '../components/NamingHelp.js';
 
 const JUMP_MODE_LABELS: Record<JumpMode, string> = {
@@ -37,6 +38,10 @@ export function SettingsView() {
   const setTabletSetlistSidebar = useAppStore((s) => s.setTabletSetlistSidebar);
   const chordStrip = useAppStore((s) => s.chordStrip);
   const setChordStrip = useAppStore((s) => s.setChordStrip);
+  const chordBars = useAppStore((s) => s.chordBars);
+  const setChordBars = useAppStore((s) => s.setChordBars);
+  const chordAdaptiveZoom = useAppStore((s) => s.chordAdaptiveZoom);
+  const setChordAdaptiveZoom = useAppStore((s) => s.setChordAdaptiveZoom);
   const setTtsEnabled = useAppStore((s) => s.setTtsEnabled);
   const clockRules = useAppStore((s) => s.clockRules);
   const bridge = useAppStore((s) => s.bridge);
@@ -157,6 +162,28 @@ export function SettingsView() {
           testId="chord-strip-toggle"
           checked={chordStrip}
           onChange={setChordStrip}
+        />
+        <label className="block text-sm">
+          <span className="text-xs uppercase tracking-wider text-stage-muted">
+            Akkord-Laufband: sichtbare Takte (weniger = mehr Zoom): {chordBars}
+          </span>
+          <input
+            type="range"
+            min={CHORD_BARS_MIN}
+            max={CHORD_BARS_MAX}
+            value={chordBars}
+            disabled={!chordStrip}
+            data-testid="chord-bars"
+            onChange={(event) => setChordBars(Number(event.target.value))}
+            className="mt-2 w-full accent-(--color-stage-accent)"
+          />
+        </label>
+        <Toggle
+          label="Akkord-Laufband: adaptiver Zoom (bei schnellen Wechseln automatisch reinzoomen, danach wieder raus)"
+          testId="chord-adaptive-zoom-toggle"
+          checked={chordAdaptiveZoom}
+          disabled={!chordStrip}
+          onChange={setChordAdaptiveZoom}
         />
         <Toggle
           label="TTS-Ansage bei Songwechsel (In-Ear-Assistenz, lokal)"

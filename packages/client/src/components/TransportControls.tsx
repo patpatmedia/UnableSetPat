@@ -9,7 +9,8 @@ import { stepSong } from '../navigation.js';
 import { Button } from './ui.js';
 import { LoopBanner } from './LoopBanner.js';
 
-export function TransportControls() {
+/** @param showLoop Loop-Banner hier zeigen (die Performance-Ansicht zeigt es weiter oben). */
+export function TransportControls({ showLoop = true }: { showLoop?: boolean } = {}) {
   const transport = useAppStore((s) => s.transport);
   const engine = useAppStore((s) => s.engine);
   const locked = useAppStore((s) => s.locked);
@@ -77,7 +78,7 @@ export function TransportControls() {
         ) : null}
       </div>
 
-      <LoopBanner />
+      {showLoop ? <LoopBanner /> : null}
 
       {engine.queued ? (
         <div

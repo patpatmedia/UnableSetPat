@@ -16,7 +16,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
+  adaptiveChordPixelsPerBeat,
   buildChordStrip,
+  chordStripBasePixelsPerBeat,
   chordChartForSong,
   chordStripOffset,
   continuesIntoNextSong,
@@ -32,7 +34,7 @@ import { useLivePosition } from '../hooks/useLivePosition.js';
 import { useChordCharts, usePrefersReducedMotion } from '../chords/useChordCharts.js';
 
 export interface ChordStripProps {
-  /** Pixels per beat; default scales with the width (about 10 bars of 4/4 visible). */
+  /** Pixels per beat; default from the setting „sichtbare Takte" (and adaptive zoom). */
   pixelsPerBeat?: number;
   /** Playhead position as a fraction of the width. */
   playheadFraction?: number;
@@ -45,6 +47,8 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25 }: ChordStri
   const engine = useAppStore((s) => s.engine);
   const currentSongId = useAppStore((s) => s.transport.currentSongId);
   const position = useLivePosition();
+  const chordBars = useAppStore((s) => s.chordBars);
+  const adaptiveZoom = useAppStore((s) => s.chordAdaptiveZoom);
   const reducedMotion = usePrefersReducedMotion();
 
   const fallbackSong = findSongAtBeat(songs, position);
@@ -86,9 +90,12 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25 }: ChordStri
   const stripBeat = stripBeatAt(song, position);
   // Reduced motion: move in whole beats instead of a continuous glide
   const scrollBeat = reducedMotion ? Math.floor(stripBeat) : stripBeat;
+  const basePixelsPerBeat = chordStripBasePixelsPerBeat(width, chordBars);
+  // Adaptiv: um den Playhead verankert, weich rein/raus (stetig in der Position)
+  const zoomed = adaptiveZoom ? adaptiveChordPixelsPerBeat(strip, scrollBeat, basePixelsPerBeat) : basePixelsPerBeat;
   const viewport: ChordStripViewport = {
     width,
-    pixelsPerBeat: pixelsPerBeat ?? Math.min(48, Math.max(14, width / 40)),
+    pixelsPerBeat: pixelsPerBeat ?? zoomed,
     playheadFraction,
     overscan: width / 2,
   };

@@ -103,6 +103,49 @@ describe('Ablauf-CSV automatisch übernehmen', () => {
     expect(second.activeSetlistId).toBe('default');
   });
 
+  it('Programmpunkt mit gleichnamigem Live-Song wird zum Song (BEGRÜSSUNG ↔ BEGRUSSUNG)', () => {
+    const dataDir = tempDir();
+    const csv = [
+      '"Programm";"Titel";"Notizen"',
+      '"";"01_Intro";""',
+      '"BEGRÜSSUNG";"";"emotional begleiten"',
+      '"";"02_Outro";""',
+    ].join('\n');
+    writeFileSync(join(dataDir, 'ablauf.csv'), csv);
+    const withGreeting = [...songs, song('begrussung@40', 'BEGRUSSUNG', 40)];
+    const result = syncAblaufSetlists(findAblaufCsvFiles([dataDir]), withGreeting, [defaultSetlist], 'default');
+    const entries = result.setlists[1].entries;
+    expect(entries.map((entry) => entry.songId ?? entry.kind)).toEqual(['intro@0', 'begrussung@40', 'outro@64']);
+    expect(entries[1].overrides?.notes).toBe('emotional begleiten');
+  });
+
+  it('neuer Song in Live (gleiche CSV): wird in Arrangement-Reihenfolge eingefügt', () => {
+    const dataDir = tempDir();
+    writeFileSync(join(dataDir, 'ablauf.csv'), CSV);
+    const first = syncAblaufSetlists(findAblaufCsvFiles([dataDir]), songs, [defaultSetlist], 'default');
+    expect(first.setlists[1].source?.songIds).toEqual(['intro@0', 'outro@64']);
+
+    const withNew = [songs[0], song('neu@40', '01.5 Neu', 40), songs[1]];
+    const second = syncAblaufSetlists(findAblaufCsvFiles([dataDir]), withNew, first.setlists, first.activeSetlistId);
+    expect(second.changed).toHaveLength(1);
+    expect(second.changed[0].added).toEqual(['01.5 Neu']);
+    // Intro → (Programmpunkt BEGRÜSSUNG aus „Danach") → Neu → Outro
+    const order = second.setlists[1].entries.map((entry) => entry.songId ?? entry.kind);
+    expect(order).toEqual(['intro@0', 'program', 'neu@40', 'outro@64']);
+  });
+
+  it('in der App entfernter Song kommt bei späteren Live-Änderungen nicht zurück', () => {
+    const dataDir = tempDir();
+    const onlyIntro = CSV.split('\n').slice(0, 2).join('\n');
+    writeFileSync(join(dataDir, 'ablauf.csv'), onlyIntro);
+    const first = syncAblaufSetlists(findAblaufCsvFiles([dataDir]), songs, [defaultSetlist], 'default');
+    // Outro steht nicht in der CSV, war beim Abgleich aber schon in Live bekannt
+    const withNew = [...songs, song('neu@100', '03 Neu', 100)];
+    const second = syncAblaufSetlists(findAblaufCsvFiles([dataDir]), withNew, first.setlists, first.activeSetlistId);
+    expect(second.changed[0].added).toEqual(['03 Neu']);
+    expect(second.setlists[1].entries.some((entry) => entry.songId === 'outro@64')).toBe(false);
+  });
+
   it('ohne Songs aus Live passiert nichts (später erneut)', () => {
     const dataDir = tempDir();
     writeFileSync(join(dataDir, 'ablauf.csv'), CSV);

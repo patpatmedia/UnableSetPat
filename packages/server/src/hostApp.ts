@@ -126,7 +126,23 @@ export function createHostApp(options: HostAppOptions): HostApp {
       store.getActiveSetlistId(),
     );
     if (result.changed.length === 0) return;
-    store.setSetlists(result.setlists, result.activeSetlistId);
+    // Neue Songs aus Live in die CSV übernehmen, damit sie dort auch stehen
+    let setlists = result.setlists;
+    for (const { setlist, added } of result.changed) {
+      if (added.length === 0) continue;
+      try {
+        const written = writeAblaufCsv(options.dataDir, setlist, store.getSongs(), csvBackedUp);
+        if (written.status === 'written') {
+          setlists = setlists.map((candidate) =>
+            candidate.id === setlist.id ? { ...candidate, source: { ...candidate.source!, hash: written.hash } } : candidate,
+          );
+          log(`Ablauf-CSV um neue Songs aus Live ergänzt: ${added.join(', ')}`);
+        }
+      } catch (error) {
+        log(`Ablauf-CSV zurückschreiben fehlgeschlagen: ${(error as Error).message}`);
+      }
+    }
+    store.setSetlists(setlists, result.activeSetlistId);
     engine.setActiveSetlist(store.getActiveSetlist());
     persistSetlists();
     for (const { setlist, unmatched, reimported } of result.changed) {

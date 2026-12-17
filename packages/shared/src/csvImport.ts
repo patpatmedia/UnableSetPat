@@ -584,6 +584,22 @@ export function planSetlistImport(csv: string, songs: Song[]): ImportPlan {
     return { song, words: titleWords(song.title), ...(prefix ? { prefix } : {}) };
   });
   const rows = table.rows.map((row, index): ImportPlanRow => {
+    // Programmpunkt, zu dem es in Live einen gleichnamigen Song gibt (z. B.
+    // „BEGRÜSSUNG" ↔ Locator „BEGRUSSUNG"): als Song übernehmen
+    const sameSong = row.program && !row.derived
+      ? keys.filter((key) => compactName(key.song.title) === compactName(row.title))
+      : [];
+    if (sameSong.length === 1) {
+      return {
+        index,
+        kind: 'song',
+        title: row.title,
+        fields: row.fields,
+        match: 'exact',
+        songIds: [sameSong[0].song.id],
+        candidates: [],
+      };
+    }
     if (row.program) {
       return {
         index,

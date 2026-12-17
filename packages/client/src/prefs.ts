@@ -27,7 +27,14 @@ export interface LocalPrefs {
   tabletSetlistSidebar: boolean;
   /** Akkord-Laufband in der Performance-Ansicht (nur wenn Akkorde zum Song da sind). */
   chordStrip: boolean;
+  /** Akkord-Laufband: sichtbare Takte (Zoom), 2–16. */
+  chordBars: number;
+  /** Akkord-Laufband: bei schnellen Wechseln automatisch reinzoomen. */
+  chordAdaptiveZoom: boolean;
 }
+
+export const CHORD_BARS_MIN = 2;
+export const CHORD_BARS_MAX = 16;
 
 export const DEFAULT_PREFS: LocalPrefs = {
   view: 'performance',
@@ -37,6 +44,8 @@ export const DEFAULT_PREFS: LocalPrefs = {
   rehearsalMode: false,
   tabletSetlistSidebar: false,
   chordStrip: true,
+  chordBars: 10,
+  chordAdaptiveZoom: false,
 };
 
 export const PREFS_KEY = 'unableset-prefs';
@@ -48,6 +57,7 @@ const BOOLEAN_KEYS = [
   'rehearsalMode',
   'tabletSetlistSidebar',
   'chordStrip',
+  'chordAdaptiveZoom',
 ] as const satisfies readonly (keyof LocalPrefs)[];
 
 type PrefsStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -67,6 +77,9 @@ export function loadPrefs(storage: PrefsStorage | undefined = defaultStorage()):
     if (typeof stored.view === 'string') prefs.view = stored.view as ViewTab;
     for (const key of BOOLEAN_KEYS) {
       if (typeof stored[key] === 'boolean') prefs[key] = stored[key];
+    }
+    if (typeof stored.chordBars === 'number' && Number.isFinite(stored.chordBars)) {
+      prefs.chordBars = Math.min(CHORD_BARS_MAX, Math.max(CHORD_BARS_MIN, Math.round(stored.chordBars)));
     }
   } catch {
     // localStorage kann fehlen (Private Mode) oder kaputt sein — Defaults reichen

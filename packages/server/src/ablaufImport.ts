@@ -19,6 +19,7 @@ import {
   setlistFromCsv,
   setlistToAblaufCsv,
   type Setlist,
+  type SetlistEntry,
   type Song,
 } from '@unableset/shared';
 
@@ -96,7 +97,51 @@ export interface AblaufSyncResult {
   setlists: Setlist[];
   activeSetlistId: string;
   /** Neu angelegte oder neu importierte Setlists (für Log/Persistenz). */
-  changed: { setlist: Setlist; unmatched: string[]; reimported: boolean }[];
+  changed: {
+    setlist: Setlist;
+    unmatched: string[];
+    reimported: boolean;
+    /** Neu in Live angelegte Songs, die nicht in der CSV stehen und eingefügt wurden. */
+    added: string[];
+  }[];
+}
+
+function sameIds(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((id, index) => id === b[index]);
+}
+
+/**
+ * Songs, die seit dem letzten Abgleich in Live dazugekommen sind und in der
+ * CSV fehlen, hinter den Eintrag ihres Arrangement-Vorgängers einfügen.
+ */
+export function insertNewSongs(
+  entries: SetlistEntry[],
+  songs: Song[],
+  knownSongIds: ReadonlySet<string>,
+): { entries: SetlistEntry[]; added: Song[] } {
+  const referenced = new Set(entries.flatMap((entry) => (entry.songId ? [entry.songId] : [])));
+  const fresh = songs
+    .filter((song) => !referenced.has(song.id) && !knownSongIds.has(song.id))
+    .sort((a, b) => a.startBeat - b.startBeat);
+  if (fresh.length === 0) return { entries, added: [] };
+  const startOf = new Map(songs.map((song) => [song.id, song.startBeat]));
+  const result = [...entries];
+  for (const song of fresh) {
+    // Letzter Eintrag, dessen Song im Arrangement davor liegt
+    let insertAt = 0;
+    let best = -Infinity;
+    result.forEach((entry, index) => {
+      const start = entry.songId ? startOf.get(entry.songId) : undefined;
+      if (start !== undefined && start < song.startBeat && start >= best) {
+        best = start;
+        insertAt = index + 1;
+      }
+    });
+    // Programmpunkte hinter dem Vorgänger (z. B. „Danach") gehören zu ihm
+    while (insertAt > 0 && result[insertAt]?.kind === 'program') insertAt += 1;
+    result.splice(insertAt, 0, { entryId: `live-${song.id}`, songId: song.id });
+  }
+  return { entries: result, added: fresh };
 }
 
 /**
@@ -115,18 +160,27 @@ export function syncAblaufSetlists(
   let nextActive = activeSetlistId;
   const changed: AblaufSyncResult['changed'] = [];
 
+  const songIds = songs.map((song) => song.id);
   for (const file of files) {
     const id = ablaufSetlistId(file.file);
     const existing = nextSetlists.find((setlist) => setlist.id === id);
-    if (existing?.source?.hash === file.hash) continue;
-
+    const known = existing?.source?.songIds;
+    // Gleiche Datei und gleiche Songs in Live: App-Änderungen bleiben.
+    // Sonst aus der CSV neu bauen (App-Änderungen stehen per Zurückschreiben
+    // ohnehin in der CSV) — auch einmalig für ältere Setlists ohne Song-Stand.
+    if (existing?.source?.hash === file.hash && known && sameIds(known, songIds)) continue;
     const result = setlistFromCsv(file.csv, songs, {});
     if (result.entries.length === 0) continue;
+    // Neue Songs aus Live nur bei einer bestehenden Setlist ergänzen (beim
+    // ersten Import gilt die CSV allein)
+    const { entries, added } = existing
+      ? insertNewSongs(result.entries, songs, new Set(known ?? []))
+      : { entries: result.entries, added: [] as Song[] };
     const setlist: Setlist = {
       id,
       name: existing?.name ?? ablaufSetlistName(file.file),
-      entries: result.entries,
-      source: { file: file.file, hash: file.hash },
+      entries,
+      source: { file: file.file, hash: file.hash, songIds },
     };
     if (existing) {
       nextSetlists = nextSetlists.map((candidate) => (candidate.id === id ? setlist : candidate));
@@ -135,7 +189,12 @@ export function syncAblaufSetlists(
       // Erste Übernahme: aktivieren, solange nur die Standard-Liste aktiv ist
       if (nextActive === 'default') nextActive = id;
     }
-    changed.push({ setlist, unmatched: result.unmatched, reimported: existing !== undefined });
+    changed.push({
+      setlist,
+      unmatched: result.unmatched,
+      reimported: existing !== undefined,
+      added: added.map((song) => song.title),
+    });
   }
   return { setlists: nextSetlists, activeSetlistId: nextActive, changed };
 }

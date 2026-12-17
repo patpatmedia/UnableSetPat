@@ -204,7 +204,16 @@ export interface Setlist {
    * die Datei (anderer Hash), wird die Setlist neu importiert; sonst bleiben
    * Änderungen aus der App erhalten.
    */
-  source?: { file: string; hash: string };
+  source?: {
+    file: string;
+    hash: string;
+    /**
+     * Song-IDs aus Live beim letzten Abgleich. Ändern sich die Songs in Live
+     * (neuer Song, verschobener Locator), wird die Setlist aus der CSV neu
+     * gebaut und neue Songs in Arrangement-Reihenfolge eingefügt.
+     */
+    songIds?: string[];
+  };
 }
 
 export interface TransportState {
@@ -396,7 +405,7 @@ export const INITIAL_ENGINE: EngineState = {
   jumpMode: 'quantized',
   safeMode: false,
   preRollBars: 0,
-  preRollOnlyFromStop: false,
+  preRollOnlyFromStop: true,
   hidePlayed: false,
   hiddenViews: [],
   playedEntryIds: [],

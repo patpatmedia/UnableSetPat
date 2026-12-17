@@ -23,7 +23,7 @@ import {
 } from '@unableset/shared';
 import { cursorFromPlayback, effectiveMode, type PlaybackMode, type ViewCursor } from './editMode.js';
 
-import { loadPrefs, savePrefs, type ViewTab } from './prefs.js';
+import { CHORD_BARS_MAX, CHORD_BARS_MIN, loadPrefs, savePrefs, type ViewTab } from './prefs.js';
 
 export type { ViewTab } from './prefs.js';
 export type ConnectionState = 'connecting' | 'open' | 'closed';
@@ -55,6 +55,8 @@ interface AppState {
   rehearsalMode: boolean;
   tabletSetlistSidebar: boolean;
   chordStrip: boolean;
+  chordBars: number;
+  chordAdaptiveZoom: boolean;
   /** Setlist-Bearbeiten (Reihenfolge, Einträge) — startet immer gesperrt, nicht gespeichert. */
   setlistEditing: boolean;
   /**
@@ -75,6 +77,8 @@ interface AppState {
   setRehearsalMode(enabled: boolean): void;
   setTabletSetlistSidebar(enabled: boolean): void;
   setChordStrip(enabled: boolean): void;
+  setChordBars(bars: number): void;
+  setChordAdaptiveZoom(enabled: boolean): void;
   setSetlistEditing(editing: boolean): void;
   setPlaybackMode(mode: PlaybackMode): void;
   setViewCursor(cursor: ViewCursor | undefined): void;
@@ -108,6 +112,8 @@ export const useAppStore = create<AppState>((set) => ({
   rehearsalMode: prefs.rehearsalMode,
   tabletSetlistSidebar: prefs.tabletSetlistSidebar,
   chordStrip: prefs.chordStrip,
+  chordBars: prefs.chordBars,
+  chordAdaptiveZoom: prefs.chordAdaptiveZoom,
   setlistEditing: false,
   playbackMode: 'live',
   viewCursor: undefined,
@@ -205,6 +211,14 @@ export const useAppStore = create<AppState>((set) => ({
   },
   setChordStrip: (chordStrip) => {
     set({ chordStrip });
+    persistPrefs();
+  },
+  setChordBars: (bars) => {
+    set({ chordBars: Math.min(CHORD_BARS_MAX, Math.max(CHORD_BARS_MIN, Math.round(bars))) });
+    persistPrefs();
+  },
+  setChordAdaptiveZoom: (chordAdaptiveZoom) => {
+    set({ chordAdaptiveZoom });
     persistPrefs();
   },
   setSetlistEditing: (setlistEditing) => set({ setlistEditing }),
@@ -312,7 +326,26 @@ export function selectTotalBeats(state: AppState): number {
 }
 
 function persistPrefs(): void {
-  const { view, locked, ttsEnabled, performanceSetlist, rehearsalMode, tabletSetlistSidebar, chordStrip } =
-    useAppStore.getState();
-  savePrefs({ view, locked, ttsEnabled, performanceSetlist, rehearsalMode, tabletSetlistSidebar, chordStrip });
+  const {
+    view,
+    locked,
+    ttsEnabled,
+    performanceSetlist,
+    rehearsalMode,
+    tabletSetlistSidebar,
+    chordStrip,
+    chordBars,
+    chordAdaptiveZoom,
+  } = useAppStore.getState();
+  savePrefs({
+    view,
+    locked,
+    ttsEnabled,
+    performanceSetlist,
+    rehearsalMode,
+    tabletSetlistSidebar,
+    chordStrip,
+    chordBars,
+    chordAdaptiveZoom,
+  });
 }

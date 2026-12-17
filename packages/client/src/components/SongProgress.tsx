@@ -54,14 +54,24 @@ export function SongProgress({
               title={section.note ? `${section.name}: ${section.note}` : section.name}
               onClick={() => navigate({ kind: 'section', songId: song.id, sectionId: section.id, entryId })}
               style={{ width: `${width}%` }}
+              data-looping={isLooped ? 'true' : undefined}
               className={`relative h-full border-r border-stage-bg text-left transition-colors last:border-r-0 ${
                 isQueued
                   ? 'bg-stage-warn/40'
-                  : isCurrent
-                    ? 'bg-stage-accent/40'
-                    : 'bg-stage-surface-2 hover:bg-stage-border/60'
+                  : isLooped
+                    ? 'bg-stage-ok/30'
+                    : isCurrent
+                      ? 'bg-stage-accent/40'
+                      : 'bg-stage-surface-2 hover:bg-stage-border/60'
               }`}
             >
+              {/* Läuft der Loop, pulsiert die ganze Section – auf einen Blick erkennbar */}
+              {isLooped ? (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0 animate-pulse rounded-sm ring-2 ring-inset ring-stage-ok bg-stage-ok/25"
+                />
+              ) : null}
               <span className="absolute inset-x-1 top-0.5 flex min-w-0 items-center gap-1">
                 <span
                   className={`truncate text-[10px] font-semibold uppercase tracking-wide ${

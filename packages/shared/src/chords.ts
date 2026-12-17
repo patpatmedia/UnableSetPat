@@ -515,3 +515,63 @@ export function currentChordItemKey(strip: ChordStrip, stripBeat: number): strin
   }
   return key;
 }
+
+// ---------------------------------------------------------------------------
+// Zoom
+// ---------------------------------------------------------------------------
+
+/** Pixels per beat so that `bars` bars fit the width (4/4: 4 beats per bar). */
+export function chordStripBasePixelsPerBeat(width: number, bars: number, beatsPerBar = 4): number {
+  const beats = Math.max(1, bars) * beatsPerBar;
+  return Math.min(240, Math.max(6, width / beats));
+}
+
+export interface AdaptiveZoomOptions {
+  /** Width a chord should get at least (px) — about one big chord symbol. */
+  minChordPx?: number;
+  /** Zoom in at most this factor over the base zoom. */
+  maxFactor?: number;
+  /** Beats after the playhead that count fully. */
+  lookAheadBeats?: number;
+  /** Beats before the playhead that count fully. */
+  lookBehindBeats?: number;
+  /** Beyond the window the influence fades out linearly over this many beats. */
+  rampBeats?: number;
+}
+
+/**
+ * Adaptive zoom: pixels per beat around the playhead. Short chords near the
+ * playhead (fast changes) zoom in until each gets `minChordPx`, at most
+ * `maxFactor` × base; with slow changes it stays at the base zoom. The result
+ * changes continuously with the position (each chord's influence fades in and
+ * out over `rampBeats`), so no smoothing state is needed and zooming never jumps.
+ */
+export function adaptiveChordPixelsPerBeat(
+  strip: ChordStrip,
+  stripBeat: number,
+  basePixelsPerBeat: number,
+  options: AdaptiveZoomOptions = {},
+): number {
+  const minChordPx = options.minChordPx ?? 64;
+  const maxFactor = options.maxFactor ?? 3;
+  const ahead = options.lookAheadBeats ?? 8;
+  const behind = options.lookBehindBeats ?? 1;
+  const ramp = Math.max(EPSILON, options.rampBeats ?? 8);
+  const windowStart = stripBeat - behind;
+  const windowEnd = stripBeat + ahead;
+  const max = basePixelsPerBeat * maxFactor;
+  let result = basePixelsPerBeat;
+  for (const item of strip.items) {
+    if (item.kind !== 'chord') continue;
+    const length = item.endBeat - item.startBeat;
+    if (length <= EPSILON) continue;
+    const need = Math.min(max, minChordPx / length);
+    if (need <= result) continue;
+    // Distance of the chord from the window (0 = overlaps it)
+    const distance = Math.max(0, windowStart - item.endBeat, item.startBeat - windowEnd);
+    if (distance >= ramp) continue;
+    const weight = 1 - distance / ramp;
+    result = Math.max(result, basePixelsPerBeat + (need - basePixelsPerBeat) * weight);
+  }
+  return result;
+}
