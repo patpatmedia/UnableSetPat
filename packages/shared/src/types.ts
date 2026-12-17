@@ -280,6 +280,8 @@ export interface EngineState {
   jumpMode: JumpMode;
   safeMode: boolean;
   preRollBars: number;
+  /** Pre-Roll nur, wenn aus dem Stopp eine Section angetippt wird (nicht bei Sprüngen während der Wiedergabe). */
+  preRollOnlyFromStop: boolean;
   hidePlayed: boolean;
   /**
    * In den Settings deaktivierte Tabs (z. B. `lyrics`). Gilt für alle
@@ -394,6 +396,7 @@ export const INITIAL_ENGINE: EngineState = {
   jumpMode: 'quantized',
   safeMode: false,
   preRollBars: 0,
+  preRollOnlyFromStop: false,
   hidePlayed: false,
   hiddenViews: [],
   playedEntryIds: [],

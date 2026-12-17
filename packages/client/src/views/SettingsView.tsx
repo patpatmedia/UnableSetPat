@@ -112,7 +112,7 @@ export function SettingsView() {
         />
         <label className="block text-sm">
           <span className="text-xs uppercase tracking-wider text-stage-muted">
-            Pre-Roll bei Section-Sprüngen (Takte): {engine.preRollBars}
+            Pre-Roll vor Sections (Takte Anlauf): {engine.preRollBars}
           </span>
           <input
             type="range"
@@ -124,6 +124,12 @@ export function SettingsView() {
             className="mt-2 w-full accent-(--color-stage-accent)"
           />
         </label>
+        <Toggle
+          label="Pre-Roll nur aus dem Stopp (Section antippen, dann Play) – Sprünge während der Wiedergabe landen direkt auf der Section"
+          checked={engine.preRollOnlyFromStop}
+          disabled={locked}
+          onChange={(checked) => send({ type: 'setPreRollOnlyFromStop', enabled: checked })}
+        />
       </Card>
 
       <Card title="Dieses Gerät">

@@ -284,6 +284,24 @@ describe('SetlistEngine', () => {
       engine.queue('a', 'e-a', 'a#1'); // Section startet bei 16, Pre-Roll 2 Takte = 8 Beats
       expect(bridge.actions).toContain('pos:8');
     });
+
+    it('Pre-Roll „nur aus dem Stopp": greift beim Antippen im Stopp', () => {
+      engine.setPreRoll(2);
+      engine.setPreRollOnlyFromStop(true);
+      tick(5.0, false);
+      engine.queue('a', 'e-a', 'a#1');
+      expect(bridge.actions).toContain('pos:8');
+    });
+
+    it('Pre-Roll „nur aus dem Stopp": kein Pre-Roll bei Sprüngen während der Wiedergabe', () => {
+      engine.setPreRoll(2);
+      engine.setPreRollOnlyFromStop(true);
+      tick(1.0);
+      engine.queue('a', 'e-a', 'a#1');
+      expect(engine.jumpNow([4, 4])).toBe(true);
+      expect(bridge.actions).toContain('pos:16');
+      expect(bridge.actions).not.toContain('pos:8');
+    });
   });
 
   describe('Safe Mode', () => {
@@ -559,6 +577,42 @@ describe('SetlistEngine', () => {
       tick(0.1);
       expect(engine.getState().queued).toBeUndefined();
       expect(engine.getState().currentEntryId).toBe('e-a');
+    });
+
+    it('+LOOPFULL am Songende loopt endlos, auch wenn Live beim Umlauf genau das Ende meldet', () => {
+      const atEnd = makeSong('d', 200, 48, {
+        sections: [
+          { id: 'd#0', name: 'Aufruf', startBeat: 200, lengthBeats: 24 },
+          { id: 'd#1', name: 'Gebet', startBeat: 224, lengthBeats: 24, loop: loopFull },
+        ],
+      });
+      engine.setSongs([songA, songB, songC, atEnd]);
+      tick(224.1);
+      for (let pass = 0; pass < 3; pass++) {
+        tick(240);
+        tick(247.9);
+        tick(248); // Live meldet beim Umlauf genau die End-Position
+        tick(224.05);
+      }
+      expect(engine.getState().loopSectionId).toBe('d#1');
+      expect(jumps()).toEqual([]);
+      expect(bridge.actions).not.toContain('loopEnabled:false');
+    });
+
+    it('Songende bei aktivem Loop: läuft Live wirklich weiter, greift Autoplay eine Meldung später', () => {
+      const atEnd = makeSong('d', 200, 48, {
+        sections: [
+          { id: 'd#0', name: 'Aufruf', startBeat: 200, lengthBeats: 24 },
+          { id: 'd#1', name: 'Gebet', startBeat: 224, lengthBeats: 24, loop: loopFull },
+        ],
+      });
+      engine.setSongs([songA, songB, songC, atEnd]);
+      tick(224.1);
+      tick(247.9);
+      tick(248.1); // Loop wurde in Live ausgeschaltet
+      expect(jumps()).toEqual([]);
+      tick(248.3);
+      expect(jumps()).toEqual([0]); // Autoplay: nächster Eintrag e-a
     });
 
     it('„Nächster Takt" ohne gecueten Song macht nichts', () => {

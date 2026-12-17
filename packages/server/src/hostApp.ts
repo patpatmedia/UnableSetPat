@@ -106,6 +106,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
       jumpMode: engineState.jumpMode,
       safeMode: engineState.safeMode,
       preRollBars: engineState.preRollBars,
+      preRollOnlyFromStop: engineState.preRollOnlyFromStop,
       hidePlayed: engineState.hidePlayed,
       hiddenViews: engineState.hiddenViews,
       clockRules: store.getClockRules(),
@@ -405,6 +406,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
         ...(settings.jumpMode ? { jumpMode: settings.jumpMode } : {}),
         ...(settings.safeMode !== undefined ? { safeMode: settings.safeMode } : {}),
         ...(settings.preRollBars !== undefined ? { preRollBars: settings.preRollBars } : {}),
+        ...(typeof settings.preRollOnlyFromStop === 'boolean' ? { preRollOnlyFromStop: settings.preRollOnlyFromStop } : {}),
         ...(settings.hidePlayed !== undefined ? { hidePlayed: settings.hidePlayed } : {}),
       });
       if (Array.isArray(settings.hiddenViews)) engine.setHiddenViews(settings.hiddenViews);
@@ -556,6 +558,10 @@ export function createHostApp(options: HostAppOptions): HostApp {
         break;
       case 'setPreRoll':
         engine.setPreRoll(message.bars);
+        persistSettings();
+        break;
+      case 'setPreRollOnlyFromStop':
+        engine.setPreRollOnlyFromStop(message.enabled);
         persistSettings();
         break;
       case 'setHidePlayed':

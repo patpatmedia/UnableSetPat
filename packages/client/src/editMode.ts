@@ -90,6 +90,7 @@ export function classifyMessage(message: ClientMessage, currentSetlists: readonl
     case 'setJumpMode':
     case 'setSafeMode':
     case 'setPreRoll':
+    case 'setPreRollOnlyFromStop':
     case 'setHidePlayed':
     case 'setHiddenViews':
     case 'mixerRefresh':

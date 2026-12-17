@@ -55,6 +55,7 @@ export type ClientMessage =
   | { type: 'setJumpMode'; mode: JumpMode }
   | { type: 'setSafeMode'; enabled: boolean }
   | { type: 'setPreRoll'; bars: number }
+  | { type: 'setPreRollOnlyFromStop'; enabled: boolean }
   | { type: 'setHidePlayed'; enabled: boolean }
   | { type: 'setHiddenViews'; views: string[] }
   | { type: 'markPlayed'; entryId: string; played: boolean }
@@ -132,6 +133,7 @@ const CLIENT_MESSAGE_TYPES = new Set([
   'setJumpMode',
   'setSafeMode',
   'setPreRoll',
+  'setPreRollOnlyFromStop',
   'setHidePlayed',
   'setHiddenViews',
   'markPlayed',

@@ -98,6 +98,8 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   private lastSectionId: string | undefined;
   /** Auto-Loop dieser Section wurde beendet — bis zum Verlassen nicht neu setzen. */
   private loopDismissedId: string | undefined;
+  /** Song, dessen Ende bei aktivem Loop erreicht wurde (siehe tick, Schritt 2). */
+  private loopEndPending: SongId | undefined;
   /** Wie oft der aktive Section-Loop schon zurückgesprungen ist. */
   private loopWraps = 0;
   /**
@@ -131,7 +133,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     return { ...this.state, playedEntryIds: [...this.state.playedEntryIds] };
   }
 
-  restoreSettings(settings: Partial<Pick<EngineState, 'jumpMode' | 'safeMode' | 'preRollBars' | 'hidePlayed' | 'hiddenViews'>>): void {
+  restoreSettings(settings: Partial<Pick<EngineState, 'jumpMode' | 'safeMode' | 'preRollBars' | 'preRollOnlyFromStop' | 'hidePlayed' | 'hiddenViews'>>): void {
     this.state = { ...this.state, ...settings };
     this.emitChanged();
   }
@@ -242,6 +244,18 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   setPreRoll(bars: number): void {
     this.state.preRollBars = Math.max(0, Math.min(8, Math.round(bars)));
     this.emitChanged();
+  }
+
+  setPreRollOnlyFromStop(enabled: boolean): void {
+    this.state.preRollOnlyFromStop = Boolean(enabled);
+    this.emitChanged();
+  }
+
+  /** Pre-Roll in Takten für einen Section-Sprung (0 bei Song-Sprüngen). */
+  private preRollFor(section: Section | undefined, isPlaying: boolean): number {
+    if (!section) return 0;
+    if (this.state.preRollOnlyFromStop && isPlaying) return 0;
+    return this.state.preRollBars;
   }
 
   setHidePlayed(enabled: boolean): void {
@@ -529,6 +543,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
         // Stop verwirft Lives gequeueten Locator-Sprung
         if (this.armed?.viaLoop) this.bridge.setLoopEnabled(false);
         this.armed = null;
+        this.loopEndPending = undefined;
       } else if (this.armed) {
         jumped = this.followArmedJump(prev, now);
       } else {
@@ -564,10 +579,20 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
 
         // 2) Songende erreicht → Autoplay/STOP über die Setlist-Reihenfolge
         if (!jumped && !this.armed) {
-          const song = findSongAtBeat(this.songs, prev);
+          // Ein Section-Loop am Songende (z. B. „Gebet +LOOPFULL") wirft den
+          // Playhead zurück; Live meldet beim Umlauf mitunter genau die
+          // End-Position. Erst die nächste Meldung entscheidet: zurück im
+          // Loop = Umlauf, weiter hinter dem Ende = Song wirklich vorbei.
+          const pending = this.loopEndPending;
+          this.loopEndPending = undefined;
+          const pendingSong = pending ? this.songById(pending) : undefined;
+          const song = pendingSong ?? findSongAtBeat(this.songs, prev);
           if (song) {
             const end = song.startBeat + song.lengthBeats;
-            if (crossedBoundary(prev, now, end)) {
+            const passed = pendingSong ? now >= end - 1e-9 : crossedBoundary(prev, now, end);
+            if (passed && !pendingSong && this.loopEndsAt(end)) {
+              this.loopEndPending = song.id;
+            } else if (passed) {
               const entry = this.entryForSong(song.id);
               const resolved = entry ? (this.resolvedSong(entry) ?? song) : song;
               this.handleSongEnd(resolved, entry);
@@ -611,7 +636,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       const section = queued.sectionId
         ? song.sections.find((candidate) => candidate.id === queued.sectionId)
         : undefined;
-      const target = jumpTargetBeats(song, section, section ? this.state.preRollBars : 0, transport.timeSig);
+      const target = jumpTargetBeats(song, section, this.preRollFor(section, true), transport.timeSig);
       const cue = this.cueAt(target);
       if (!cue) return;
 
@@ -678,7 +703,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     const section = queued.sectionId
       ? song.sections.find((candidate) => candidate.id === queued.sectionId)
       : undefined;
-    const target = jumpTargetBeats(song, section, section ? this.state.preRollBars : 0, transport.timeSig);
+    const target = jumpTargetBeats(song, section, this.preRollFor(section, true), transport.timeSig);
     if (target > now + EPSILON) return; // vorwärts: Loop kann nur zurück
     if (this.cueAt(target) && transport.launchQuantization === LIVE_QUANTIZATION_ONE_BAR) return;
 
@@ -767,6 +792,12 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       this.log(`Auto-Loop: ${section.name}`);
       this.emitChanged();
     }
+  }
+
+  /** Endet der aktive Section-Loop genau an dieser Position? */
+  private loopEndsAt(beats: number): boolean {
+    const looped = this.state.loopSectionId ? this.sectionById(this.state.loopSectionId) : undefined;
+    return looped !== undefined && Math.abs(looped.startBeat + looped.lengthBeats - beats) < EPSILON;
   }
 
   private sectionById(sectionId: string): Section | undefined {
@@ -938,7 +969,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     const section: Section | undefined = queued.sectionId
       ? song.sections.find((candidate) => candidate.id === queued.sectionId)
       : undefined;
-    const target = jumpTargetBeats(song, section, section ? this.state.preRollBars : 0, timeSig);
+    const target = jumpTargetBeats(song, section, this.preRollFor(section, this.bridge.getTransport().isPlaying), timeSig);
 
     this.cancelLoopJump();
     this.armed = null;
