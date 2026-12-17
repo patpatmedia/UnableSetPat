@@ -240,6 +240,8 @@ export type ViewRole = 'md' | 'musician' | 'singer' | 'crew' | 'solo';
 export interface CuePoint {
   name: string;
   timeBeats: number;
+  /** Nur bei Clips (Akkord-Spur): Länge in Beats. */
+  lengthBeats?: number;
   /**
    * Index in Lives eigener `cue_points`-Liste. Die Bridge sortiert nach Zeit,
    * Live nicht zwingend — Sprünge (`cue_point/jump`) brauchen diesen Index.

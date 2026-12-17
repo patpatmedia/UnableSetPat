@@ -55,4 +55,37 @@ describe('chord charts on the host', () => {
     expect(body.files.map((f) => f.file)).toEqual(['neonlicht.chords.json']);
     expect(body.invalid).toHaveLength(2);
   });
+
+  it('schreibt Akkorde nach Ableton; danach gewinnt die Akkord-Spur', async () => {
+    const bridge = new FakeBridge();
+    app = createHostApp({ bridge, serverVersion: 'test', sheetsDir: await makeDir() });
+    await app.ready;
+    await new Promise<void>((resolve) => app!.httpServer.listen(0, resolve));
+    const port = (app.httpServer.address() as AddressInfo).port;
+    // Song „Neonlicht" mit Section „Intro" ab Beat 0
+    bridge.cuePoints = [
+      { name: 'Neonlicht', timeBeats: 0, index: 0 },
+      { name: '>Intro', timeBeats: 0, index: 1 },
+      { name: 'Ende', timeBeats: 32, index: 2 },
+    ];
+    await bridge.refreshCuePoints();
+
+    const exported = await fetch(`http://127.0.0.1:${port}/api/chords/export-to-live`, { method: 'POST' });
+    const result = (await exported.json()) as { written: number; songs: string[] };
+    expect(result.written).toBe(1);
+    expect(result.songs).toEqual(['Neonlicht']);
+    expect(bridge.actions).toContain('writeChordClips:1');
+
+    // Zweiter Lauf: Song hat schon Clips → nichts zu tun
+    const again = (await (await fetch(`http://127.0.0.1:${port}/api/chords/export-to-live`, { method: 'POST' })).json()) as {
+      written: number;
+    };
+    expect(again.written).toBe(0);
+
+    const charts = (await (await fetch(`http://127.0.0.1:${port}/api/chords`)).json()) as {
+      files: { file: string; chart: { songId?: string } }[];
+    };
+    expect(charts.files[0].file).toMatch(/^live:/);
+    expect(charts.files[0].chart.songId).toBeDefined();
+  });
 });

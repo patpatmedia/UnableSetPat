@@ -53,7 +53,9 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25 }: ChordStri
 
   const fallbackSong = findSongAtBeat(songs, position);
   const song = (currentSongId ? songs.find((candidate) => candidate.id === currentSongId) : undefined) ?? fallbackSong;
-  const files = useChordCharts(song?.id);
+  const chordsRevision = useAppStore((s) => s.chordsRevision);
+  // Neu laden beim Songwechsel und wenn die Akkord-Spur in Live neu gelesen wurde
+  const files = useChordCharts(song ? `${song.id}#${chordsRevision}` : undefined);
 
   // Callback ref: the strip mounts only once chord data exists
   const [container, setContainer] = useState<HTMLDivElement | null>(null);

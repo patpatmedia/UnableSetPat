@@ -17,6 +17,8 @@ import {
   type ChordChartFile,
   type ChordStripViewport,
   adaptiveChordPixelsPerBeat,
+  chordChartsFromLiveClips,
+  chordClipsForLive,
   chordStripBasePixelsPerBeat,
 } from './chords.js';
 import type { Section, Song } from './types.js';
@@ -379,5 +381,69 @@ describe('Akkord-Laufband: Zoom', () => {
       previous = value;
     }
     expect(adaptiveChordPixelsPerBeat(strip, 50, 20)).toBe(20);
+  });
+});
+
+describe('Akkord-Spur in Ableton', () => {
+  const liveSong: Song = {
+    id: 'koenig@100',
+    title: '09_Der König ist geboren',
+    tags: [],
+    startBeat: 100,
+    lengthBeats: 40,
+    autoplayNext: true,
+    stopAfter: false,
+    sections: [
+      { id: 'k#0', name: 'Count in', startBeat: 100, lengthBeats: 4 },
+      { id: 'k#1', name: 'Instrumental Intro', startBeat: 104, lengthBeats: 8 },
+      { id: 'k#2', name: 'Intro', startBeat: 112, lengthBeats: 28 },
+    ],
+  };
+
+  it('baut aus Clips ein Chart mit den Live-Sections (gültig, gewinnt per songId)', () => {
+    const { files, ignored } = chordChartsFromLiveClips(
+      [liveSong],
+      [
+        { name: 'E', timeBeats: 104, lengthBeats: 12 },
+        { name: 'A', timeBeats: 120, lengthBeats: 8 },
+        { name: 'Clip 3', timeBeats: 130 },
+        { name: 'G', timeBeats: 500 }, // außerhalb jedes Songs
+      ],
+    );
+    expect(ignored).toEqual(['Clip 3']);
+    expect(files).toHaveLength(1);
+    const chart = files[0].chart;
+    expect(parseChordChart(chart).ok).toBe(true);
+    expect(chart.songId).toBe('koenig@100');
+    expect(chart.sections.map((section) => section.name)).toEqual(['Count in', 'Instrumental Intro', 'Intro']);
+    // E klingt ins Intro hinein → Intro beginnt mit E, Wechsel auf A bei Beat 8
+    expect(chart.sections[2].chords).toEqual([
+      { beat: 0, chord: 'E' },
+      { beat: 8, chord: 'A' },
+    ]);
+    expect(chordChartForSong(liveSong, files)).toBe(chart);
+  });
+
+  it('schreibt JSON-Akkorde nur für Songs ohne Clips auf der Spur', () => {
+    const file = {
+      file: '09-der-konig-ist-geboren.chords.json',
+      chart: {
+        version: 1 as const,
+        song: '09_Der König ist geboren',
+        timeSig: [4, 4] as [number, number],
+        sections: [
+          { name: 'Instrumental Intro', lengthBeats: 8, chords: [{ beat: 0, chord: 'E' }] },
+          { name: 'Intro', lengthBeats: 16, chords: [{ beat: 0, chord: 'E' }, { beat: 8, chord: 'A' }] },
+        ],
+      },
+    };
+    const result = chordClipsForLive([liveSong], [file], []);
+    expect(result.songs).toEqual(['09_Der König ist geboren']);
+    expect(result.clips).toEqual([
+      { startBeats: 104, lengthBeats: 8, chord: 'E' },
+      { startBeats: 112, lengthBeats: 8, chord: 'E' },
+      { startBeats: 120, lengthBeats: 8, chord: 'A' },
+    ]);
+    expect(chordClipsForLive([liveSong], [file], [{ name: 'E', timeBeats: 104 }]).clips).toEqual([]);
   });
 });

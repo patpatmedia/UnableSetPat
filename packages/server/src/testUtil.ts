@@ -5,7 +5,13 @@
 
 import { EventEmitter } from 'node:events';
 import type { BridgeStatus, CuePoint, TrackInfo } from '@unableset/shared';
-import type { AbletonBridge, AbletonBridgeEvents, BridgeTransport } from '@unableset/bridge';
+import type {
+  AbletonBridge,
+  AbletonBridgeEvents,
+  BridgeTransport,
+  ChordClipInput,
+  ChordClipWriteResult,
+} from '@unableset/bridge';
 
 export class FakeBridge extends EventEmitter<AbletonBridgeEvents> implements AbletonBridge {
   actions: string[] = [];
@@ -54,6 +60,24 @@ export class FakeBridge extends EventEmitter<AbletonBridgeEvents> implements Abl
     this.actions.push('refreshSectionClips');
     this.emit('sectionClips', this.sectionClips);
     return this.sectionClips;
+  }
+
+  chordClips: CuePoint[] = [];
+
+  async refreshChordClips(): Promise<CuePoint[]> {
+    this.actions.push('refreshChordClips');
+    this.emit('chordClips', this.chordClips);
+    return this.chordClips;
+  }
+
+  async writeChordClips(clips: ChordClipInput[]): Promise<ChordClipWriteResult> {
+    this.actions.push(`writeChordClips:${clips.length}`);
+    this.chordClips = [
+      ...this.chordClips,
+      ...clips.map((clip) => ({ name: clip.chord, timeBeats: clip.startBeats, lengthBeats: clip.lengthBeats })),
+    ].sort((a, b) => a.timeBeats - b.timeBeats);
+    this.emit('chordClips', this.chordClips);
+    return { written: clips.length, failed: 0, trackCreated: true };
   }
 
   play(): void {

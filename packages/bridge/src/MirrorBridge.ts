@@ -19,7 +19,13 @@ import {
   type MirrorTargetStatus,
   type TrackInfo,
 } from '@unableset/shared';
-import type { AbletonBridge, AbletonBridgeEvents, BridgeTransport } from './AbletonBridge.js';
+import type {
+  AbletonBridge,
+  AbletonBridgeEvents,
+  BridgeTransport,
+  ChordClipInput,
+  ChordClipWriteResult,
+} from './AbletonBridge.js';
 
 export interface MirrorTarget {
   address: string;
@@ -100,6 +106,7 @@ export class MirrorBridge extends EventEmitter<AbletonBridgeEvents> implements A
     this.primary.on('cuePoints', (cuePoints) => this.emit('cuePoints', cuePoints));
     this.primary.on('lyricLines', (lines) => this.emit('lyricLines', lines));
     this.primary.on('sectionClips', (clips) => this.emit('sectionClips', clips));
+    this.primary.on('chordClips', (clips) => this.emit('chordClips', clips));
     this.primary.on('songLength', (length) => this.emit('songLength', length));
     this.primary.on('tracks', (tracks) => this.emit('tracks', tracks));
     this.primary.on('bridgeError', (error) => this.emit('bridgeError', error));
@@ -251,6 +258,14 @@ export class MirrorBridge extends EventEmitter<AbletonBridgeEvents> implements A
 
   refreshSectionClips(): Promise<CuePoint[]> {
     return this.primary.refreshSectionClips();
+  }
+
+  refreshChordClips(): Promise<CuePoint[]> {
+    return this.primary.refreshChordClips();
+  }
+
+  writeChordClips(clips: ChordClipInput[]): Promise<ChordClipWriteResult> {
+    return this.primary.writeChordClips(clips);
   }
 
   refreshTracks(): Promise<TrackInfo[]> {

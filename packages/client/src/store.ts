@@ -57,6 +57,8 @@ interface AppState {
   chordStrip: boolean;
   chordBars: number;
   chordAdaptiveZoom: boolean;
+  /** Zählt hoch, wenn Akkorde neu geladen werden sollen (Akkord-Spur geändert). */
+  chordsRevision: number;
   /** Setlist-Bearbeiten (Reihenfolge, Einträge) — startet immer gesperrt, nicht gespeichert. */
   setlistEditing: boolean;
   /**
@@ -79,6 +81,7 @@ interface AppState {
   setChordStrip(enabled: boolean): void;
   setChordBars(bars: number): void;
   setChordAdaptiveZoom(enabled: boolean): void;
+  bumpChordsRevision(): void;
   setSetlistEditing(editing: boolean): void;
   setPlaybackMode(mode: PlaybackMode): void;
   setViewCursor(cursor: ViewCursor | undefined): void;
@@ -114,6 +117,7 @@ export const useAppStore = create<AppState>((set) => ({
   chordStrip: prefs.chordStrip,
   chordBars: prefs.chordBars,
   chordAdaptiveZoom: prefs.chordAdaptiveZoom,
+  chordsRevision: 0,
   setlistEditing: false,
   playbackMode: 'live',
   viewCursor: undefined,
@@ -221,6 +225,7 @@ export const useAppStore = create<AppState>((set) => ({
     set({ chordAdaptiveZoom });
     persistPrefs();
   },
+  bumpChordsRevision: () => set((state) => ({ chordsRevision: state.chordsRevision + 1 })),
   setSetlistEditing: (setlistEditing) => set({ setlistEditing }),
   setPlaybackMode: (playbackMode) =>
     set((state) =>

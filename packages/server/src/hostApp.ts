@@ -32,7 +32,7 @@ import { SetlistEngine } from './setlistEngine.js';
 import { Persistence } from './persistence.js';
 import { ClockScheduler } from './clockActions.js';
 import { OscOut, type OscOutTarget } from './oscOut.js';
-import { OSC_OUT } from '@unableset/shared';
+import { OSC_OUT, chordChartsFromLiveClips, chordClipsForLive } from '@unableset/shared';
 import { MidiManager } from './midiMapping.js';
 import { readJsonWithBackup } from './util/atomicWrite.js';
 import { AblesetCompatServer } from './ablesetCompat.js';
@@ -172,6 +172,8 @@ export function createHostApp(options: HostAppOptions): HostApp {
   let lastCuePoints: CuePoint[] = [];
   let lastLyricLines: CuePoint[] = [];
   let lastSectionClips: CuePoint[] = [];
+  /** Clips der Akkord-Spur in Live (Clip-Name = Akkord). */
+  let lastChordClips: CuePoint[] = [];
 
   /** Lyric-Zeilen (aus MIDI-Clips) den Songs zeitlich zuordnen. */
   const attachTimedLyrics = (songs: Song[]): Song[] => {
@@ -217,6 +219,9 @@ export function createHostApp(options: HostAppOptions): HostApp {
   bridge.on('lyricLines', (lines) => {
     lastLyricLines = lines;
     if (lastCuePoints.length > 0) rebuildSongs();
+  });
+  bridge.on('chordClips', (clips) => {
+    lastChordClips = clips;
   });
   bridge.on('sectionClips', (clips) => {
     lastSectionClips = clips;
@@ -492,6 +497,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
         });
         bridge.refreshLyricLines().catch(() => undefined);
         bridge.refreshSectionClips().catch(() => undefined);
+        bridge.refreshChordClips().catch(() => undefined);
         break;
       case 'refreshLyrics':
         bridge.refreshLyricLines().catch((error: Error) => {
@@ -789,8 +795,39 @@ export function createHostApp(options: HostAppOptions): HostApp {
    */
   app.get('/api/chords', async (_req, res) => {
     const scan = sheetsDir ? await scanChordCharts(join(sheetsDir, CHORDS_SUBDIR)) : { files: [], invalid: [] };
+    // Akkord-Spur in Live zuerst: Charts mit songId gewinnen vor JSON-Dateien
+    const live = chordChartsFromLiveClips(store.getSongs(), lastChordClips);
     res.setHeader('Cache-Control', 'no-cache');
-    res.json(scan);
+    res.json({ files: [...live.files, ...scan.files], invalid: scan.invalid, liveIgnored: live.ignored });
+  });
+  /**
+   * Akkorde aus den JSON-Dateien als Clips auf die Akkord-Spur in Live
+   * schreiben (Spur wird bei Bedarf angelegt). Songs mit Clips bleiben unberührt.
+   */
+  app.post('/api/chords/export-to-live', async (_req, res) => {
+    if (!sheetsDir) {
+      res.status(400).json({ error: 'Kein Sheets-Ordner konfiguriert' });
+      return;
+    }
+    if (!bridge.getStatus().connected) {
+      res.status(409).json({ error: 'Keine Verbindung zu Ableton Live' });
+      return;
+    }
+    try {
+      const existing = await bridge.refreshChordClips().catch(() => lastChordClips);
+      const scan = await scanChordCharts(join(sheetsDir, CHORDS_SUBDIR));
+      const plan = chordClipsForLive(store.getSongs(), scan.files, existing);
+      if (plan.clips.length === 0) {
+        res.json({ written: 0, failed: 0, trackCreated: false, songs: [] });
+        return;
+      }
+      log(`Akkorde → Ableton: ${plan.clips.length} Clips für ${plan.songs.length} Songs`);
+      const result = await bridge.writeChordClips(plan.clips);
+      if (result.error) log(`Akkorde → Ableton: ${result.error}`);
+      res.json({ ...result, songs: plan.songs });
+    } catch (error) {
+      res.status(500).json({ error: (error as Error).message });
+    }
   });
   if (options.clientDistPath) {
     app.use(express.static(options.clientDistPath));

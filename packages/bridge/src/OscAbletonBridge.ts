@@ -23,7 +23,13 @@ import {
   type CuePoint,
   type TrackInfo,
 } from '@unableset/shared';
-import type { AbletonBridge, AbletonBridgeEvents, BridgeTransport } from './AbletonBridge.js';
+import type {
+  AbletonBridge,
+  AbletonBridgeEvents,
+  BridgeTransport,
+  ChordClipInput,
+  ChordClipWriteResult,
+} from './AbletonBridge.js';
 import { toTypedOscArgs } from './oscArgs.js';
 
 export interface OscAbletonBridgeOptions {
@@ -65,6 +71,12 @@ const POSITION_PIN_TOLERANCE_BEATS = 2;
 const BACKWARD_JITTER_BEATS = 0.5;
 
 /** Spur, deren Clips Sections sind: „Sections" (wie AbleSet) oder `+SECTIONS` im Namen. */
+/** Akkord-Spur: „Chords", „Chords (Patrick)", „Akkorde" oder `+CHORDS` im Namen. */
+export function isChordsTrackName(name: string): boolean {
+  const lower = name.trim().toLowerCase();
+  return lower.startsWith('chords') || lower.startsWith('akkorde') || /(^|\s)\+CHORDS\b/i.test(name);
+}
+
 export function isSectionsTrackName(name: string): boolean {
   return name.trim().toLowerCase() === 'sections' || /(^|\s)\+SECTIONS\b/i.test(name);
 }
@@ -262,14 +274,57 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
     return sections;
   }
 
+  async refreshChordClips(): Promise<CuePoint[]> {
+    const clips = await this.readClipsOfTracks(isChordsTrackName, true);
+    this.emit('chordClips', clips);
+    return clips;
+  }
+
+  async writeChordClips(clips: ChordClipInput[]): Promise<ChordClipWriteResult> {
+    const result: ChordClipWriteResult = { written: 0, failed: 0, trackCreated: false };
+    let names = await this.request(OSC_ADDR.song.getTrackNames);
+    let trackIndex = names.findIndex((name) => typeof name === 'string' && isChordsTrackName(name));
+    if (trackIndex < 0) {
+      // Neue MIDI-Spur ganz hinten, dann benennen
+      this.send(OSC_ADDR.song.createMidiTrack, [-1]);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      names = await this.request(OSC_ADDR.song.getTrackNames);
+      trackIndex = names.length - 1;
+      this.send(OSC_ADDR.track.setName, [trackIndex, 'Chords']);
+      result.trackCreated = true;
+    }
+    for (const clip of clips) {
+      try {
+        await this.request(
+          OSC_ADDR.track.createArrangementMidiClip,
+          [trackIndex, clip.startBeats, clip.lengthBeats, clip.chord],
+          2000,
+        );
+        result.written += 1;
+      } catch {
+        result.failed += 1;
+        if (result.written === 0) {
+          result.error =
+            'Live kennt den Befehl zum Anlegen von Clips noch nicht — AbletonOSC wurde aktualisiert, bitte Live neu starten.';
+          break;
+        }
+      }
+    }
+    await this.refreshChordClips().catch(() => undefined);
+    return result;
+  }
+
   /** Arrangement-Clips (Name + Start) aller Tracks, deren Name passt — nach Zeit sortiert. */
-  private async readClipsOfTracks(matches: (trackName: string) => boolean): Promise<CuePoint[]> {
+  private async readClipsOfTracks(
+    matches: (trackName: string) => boolean,
+    withLengths = false,
+  ): Promise<CuePoint[]> {
     const nameArgs = await this.request(OSC_ADDR.song.getTrackNames).catch(() => [] as unknown[]);
     const clips: CuePoint[] = [];
     for (let index = 0; index < nameArgs.length; index++) {
       const trackName = nameArgs[index];
       if (typeof trackName !== 'string' || !matches(trackName)) continue;
-      clips.push(...(await this.readArrangementClips(index)));
+      clips.push(...(await this.readArrangementClips(index, withLengths)));
     }
     clips.sort((a, b) => a.timeBeats - b.timeBeats);
     return clips;
@@ -279,19 +334,23 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
    * AbletonOSC liefert Namen und Startzeiten über getrennte Adressen, jeweils
    * als `track_id, [wert, …]` in derselben Clip-Reihenfolge.
    */
-  private async readArrangementClips(trackIndex: number): Promise<CuePoint[]> {
+  private async readArrangementClips(trackIndex: number, withLengths = false): Promise<CuePoint[]> {
     const names = await this.request(OSC_ADDR.track.getArrangementClipNames, [trackIndex]).catch(
       () => [] as unknown[],
     );
     const starts = await this.request(OSC_ADDR.track.getArrangementClipStarts, [trackIndex]).catch(
       () => [] as unknown[],
     );
+    const lengths = withLengths
+      ? await this.request(OSC_ADDR.track.getArrangementClipLengths, [trackIndex]).catch(() => [] as unknown[])
+      : [];
     const clips: CuePoint[] = [];
     for (let i = 1; i < names.length && i < starts.length; i++) {
       const name = names[i];
       const start = starts[i];
+      const length = lengths[i];
       if (typeof name === 'string' && typeof start === 'number') {
-        clips.push({ name, timeBeats: start });
+        clips.push({ name, timeBeats: start, ...(typeof length === 'number' ? { lengthBeats: length } : {}) });
       }
     }
     return clips;
@@ -418,6 +477,7 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
       this.queryNumber(OSC_ADDR.song.getClipTriggerQuantization),
       this.refreshLyricLines().catch(() => undefined),
       this.refreshSectionClips().catch(() => undefined),
+      this.refreshChordClips().catch(() => undefined),
     ]);
   }
 

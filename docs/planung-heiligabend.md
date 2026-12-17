@@ -241,6 +241,26 @@ Tests: shared 90, bridge 47, server 65, alle grün; Typecheck und Lint sauber.
 - [ ] Start: `--data-dir` auf `…/AC_Heilig Abend 2026 Project/UnableSet`,
       `--sheets-dir ~/Downloads/SHEETS`, dann im Setlist-Editor CSV
       importieren.
+- [ ] **To-do (18.12.2026): Guide-Spuren CUES / CUES-Loop.** Im Set liegen die
+      Spuren `CUES +GUIDE` (Index 13) und `CUES +GUIDELOOP` (Index 14). Heute
+      laufen beide gleichzeitig, weil UnableSet die Guide-Flags nicht kennt.
+      So macht es AbleSet laut Doku (ableset.com/docs/guide-tracks):
+      - `+GUIDE`: standardmäßig an. Stumm, solange die aktuelle Section
+        geloopt wird oder eine andere als die nächste Section gecuet ist.
+      - `+LOOPGUIDE`: standardmäßig stumm. Nur hörbar, solange die aktuelle
+        Section geloopt wird, z. B. für die Ansage „noch mal“.
+      - `+JUMPGUIDE`: standardmäßig stumm. Nur hörbar, solange eine andere
+        als die nächste Section gecuet ist.
+      - Die Flags sind case-sensitiv. Mehrere pro Spur sind möglich
+        (`+GUIDE +JUMPGUIDE`), Audio- und MIDI-Spuren gehen beide.
+      - Die Doku nennt `+LOOPGUIDE`, im Set steht `+GUIDELOOP`. Entweder
+        stammt das aus einer älteren AbleSet-Version, oder es ist ein
+        Tippfehler. UnableSet sollte beide Schreibweisen annehmen.
+      - Umsetzung: Der Host schaltet die Spuren nur beim Zustandswechsel
+        stumm bzw. laut (Loop an/aus, Sprung gecuet/verworfen), damit eine
+        Hand-Einstellung im Mixer nicht ständig überschrieben wird.
+      - Mit Patrick am Set prüfen: Was liegt auf `CUES +GUIDELOOP` (Ansage
+        „Loop“?), und soll die Click-Spur mit?
 
 ## Testanleitung (27.11.2026)
 

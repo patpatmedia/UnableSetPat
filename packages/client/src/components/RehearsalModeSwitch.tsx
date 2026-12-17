@@ -65,7 +65,11 @@ export function RehearsalModeSwitch() {
       </div>
       <button
         type="button"
-        onClick={() => send({ type: "refreshLocators" })}
+        onClick={() => {
+          send({ type: "refreshLocators" });
+          // Akkord-Spur wird mitgelesen — danach das Laufband neu laden
+          setTimeout(() => useAppStore.getState().bumpChordsRevision(), 1500);
+        }}
         aria-label="Locators neu laden"
         title="Locators neu laden"
         data-testid="performance-refresh-locators"

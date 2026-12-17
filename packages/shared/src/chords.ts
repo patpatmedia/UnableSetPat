@@ -575,3 +575,110 @@ export function adaptiveChordPixelsPerBeat(
   }
   return result;
 }
+
+// ---------------------------------------------------------------------------
+// Akkord-Spur in Ableton (Clip-Name = Akkord)
+// ---------------------------------------------------------------------------
+
+/** Ein Clip der Akkord-Spur, wie ihn die Bridge liest. */
+export interface ChordClip {
+  name: string;
+  timeBeats: number;
+  lengthBeats?: number;
+}
+
+/** Datei-Kennung für Charts aus der Ableton-Spur (statt eines Dateinamens). */
+export const LIVE_CHORDS_FILE_PREFIX = 'live:';
+
+/**
+ * Charts aus der Akkord-Spur: pro Song mit mindestens einem gültigen Clip ein
+ * Chart mit den Live-Sections (bzw. dem ganzen Song) und `songId`, damit es
+ * vor einer JSON-Datei gewinnt. Sections und Akkorde wandern so automatisch
+ * mit, wenn in Live verschoben wird. Ungültige Clip-Namen werden ignoriert
+ * (`ignored`). Hält ein Akkord über eine Section-Grenze, beginnt die nächste
+ * Section mit ihm.
+ */
+export function chordChartsFromLiveClips(
+  songs: readonly Song[],
+  clips: readonly ChordClip[],
+): { files: ChordChartFile[]; ignored: string[] } {
+  const ignored: string[] = [];
+  const valid = [...clips]
+    .filter((clip) => {
+      const ok = isValidChordSymbol(clip.name.trim());
+      if (!ok && clip.name.trim()) ignored.push(clip.name.trim());
+      return ok;
+    })
+    .sort((a, b) => a.timeBeats - b.timeBeats);
+  const files: ChordChartFile[] = [];
+  for (const song of songs) {
+    const end = song.startBeat + song.lengthBeats;
+    const inSong = valid.filter((clip) => clip.timeBeats >= song.startBeat - EPSILON && clip.timeBeats < end - EPSILON);
+    if (inSong.length === 0) continue;
+    const sections =
+      song.sections.length > 0
+        ? song.sections
+        : [{ id: `${song.id}#full`, name: song.title, startBeat: song.startBeat, lengthBeats: song.lengthBeats }];
+    const chartSections: ChordSection[] = sections.map((section) => {
+      const sectionEnd = section.startBeat + section.lengthBeats;
+      const chords: ChordEntry[] = inSong
+        .filter((clip) => clip.timeBeats >= section.startBeat - EPSILON && clip.timeBeats < sectionEnd - EPSILON)
+        .map((clip) => ({ beat: Math.max(0, clip.timeBeats - section.startBeat), chord: clip.name.trim() }));
+      if (chords.length === 0 || chords[0].beat > EPSILON) {
+        // Akkord, der in die Section hinein klingt (Clip-Länge bekannt)
+        const holding = [...inSong]
+          .reverse()
+          .find(
+            (clip) =>
+              clip.timeBeats < section.startBeat - EPSILON &&
+              clip.lengthBeats !== undefined &&
+              clip.timeBeats + clip.lengthBeats > section.startBeat + EPSILON,
+          );
+        if (holding) chords.unshift({ beat: 0, chord: holding.name.trim() });
+      }
+      return { name: section.name, lengthBeats: section.lengthBeats, chords };
+    });
+    files.push({
+      file: `${LIVE_CHORDS_FILE_PREFIX}${song.id}`,
+      chart: {
+        version: CHORD_CHART_VERSION,
+        song: song.title,
+        songId: song.id,
+        timeSig: song.timeSig ?? [4, 4],
+        ...(song.musicalKey ? { key: song.musicalKey } : {}),
+        source: 'Ableton-Spur „Chords"',
+        sections: chartSections,
+      },
+    });
+  }
+  return { files, ignored };
+}
+
+/**
+ * Akkorde aus Chart-Dateien als Clips für die Akkord-Spur — nur für Songs,
+ * die dort noch keinen Clip haben (nichts wird doppelt geschrieben).
+ */
+export function chordClipsForLive(
+  songs: readonly Song[],
+  files: readonly ChordChartFile[],
+  existing: readonly ChordClip[],
+): { clips: { startBeats: number; lengthBeats: number; chord: string }[]; songs: string[] } {
+  const clips: { startBeats: number; lengthBeats: number; chord: string }[] = [];
+  const written: string[] = [];
+  for (const song of songs) {
+    const end = song.startBeat + song.lengthBeats;
+    if (existing.some((clip) => clip.timeBeats >= song.startBeat - EPSILON && clip.timeBeats < end - EPSILON)) continue;
+    const chart = chordChartForSong(song, files.filter((file) => !file.file.startsWith(LIVE_CHORDS_FILE_PREFIX)));
+    if (!chart) continue;
+    const before = clips.length;
+    for (const section of buildChordTimeline(song, chart)) {
+      for (const chord of section.chords) {
+        const lengthBeats = Math.min(chord.endBeat, end) - chord.startBeat;
+        if (lengthBeats <= EPSILON || chord.startBeat >= end - EPSILON) continue;
+        clips.push({ startBeats: chord.startBeat, lengthBeats, chord: chord.chord });
+      }
+    }
+    if (clips.length > before) written.push(song.title);
+  }
+  return { clips, songs: written };
+}

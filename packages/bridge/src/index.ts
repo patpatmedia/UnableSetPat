@@ -1,5 +1,11 @@
-export type { AbletonBridge, AbletonBridgeEvents, BridgeTransport } from './AbletonBridge.js';
-export { OscAbletonBridge, type OscAbletonBridgeOptions } from './OscAbletonBridge.js';
+export type {
+  AbletonBridge,
+  AbletonBridgeEvents,
+  BridgeTransport,
+  ChordClipInput,
+  ChordClipWriteResult,
+} from './AbletonBridge.js';
+export { OscAbletonBridge, isChordsTrackName, type OscAbletonBridgeOptions } from './OscAbletonBridge.js';
 export { parseLocatorName, type LocatorKind, type ParsedLocator } from './locatorParser.js';
 export { buildSongsFromCuePoints, songIdFor } from './songBuilder.js';
 export { MirrorBridge, type MirrorBridgeOptions, type MirrorTarget } from './MirrorBridge.js';

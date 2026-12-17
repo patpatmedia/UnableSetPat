@@ -21,6 +21,20 @@ export interface BridgeTransport {
   launchQuantization?: number;
 }
 
+export interface ChordClipInput {
+  startBeats: number;
+  lengthBeats: number;
+  chord: string;
+}
+
+export interface ChordClipWriteResult {
+  written: number;
+  failed: number;
+  trackCreated: boolean;
+  /** Gesetzt, wenn gar nichts geschrieben werden konnte (z. B. altes Remote Script). */
+  error?: string;
+}
+
 export interface AbletonBridgeEvents {
   /** Verbindungsstatus zu Live hat sich geändert. */
   status: [BridgeStatus];
@@ -32,6 +46,8 @@ export interface AbletonBridgeEvents {
   lyricLines: [CuePoint[]];
   /** Section-Clips (Clips auf der Spur „Sections" bzw. `+SECTIONS`) wurden (neu) gelesen. */
   sectionClips: [CuePoint[]];
+  /** Akkord-Clips (Clips auf der Spur „Chords"/„Akkorde", Clip-Name = Akkord) wurden (neu) gelesen. */
+  chordClips: [CuePoint[]];
   /** Arrangement-Länge in Beats wurde gelesen. */
   songLength: [number];
   /** Track-Liste (Mixer) wurde (neu) gelesen. */
@@ -63,6 +79,16 @@ export interface AbletonBridge extends EventEmitter<AbletonBridgeEvents> {
    * `+SECTIONS` im Namen) lesen — wie AbleSets Sections-Track.
    */
   refreshSectionClips(): Promise<CuePoint[]>;
+  /**
+   * Akkorde aus Arrangement-Clips der Spur „Chords" (oder „Akkorde…",
+   * `+CHORDS`) lesen: Clip-Name = Akkord, Start = Wechsel, Länge = Dauer.
+   */
+  refreshChordClips(): Promise<CuePoint[]>;
+  /**
+   * Akkorde als leere MIDI-Clips auf die Akkord-Spur schreiben (legt sie bei
+   * Bedarf an). Braucht das mitgelieferte Remote Script (neuer Befehl).
+   */
+  writeChordClips(clips: ChordClipInput[]): Promise<ChordClipWriteResult>;
 
   play(): void;
   stop(): void;

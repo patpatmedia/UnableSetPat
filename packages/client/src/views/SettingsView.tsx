@@ -185,6 +185,7 @@ export function SettingsView() {
           disabled={!chordStrip}
           onChange={setChordAdaptiveZoom}
         />
+        <ChordsToLive disabled={locked} />
         <Toggle
           label="TTS-Ansage bei Songwechsel (In-Ear-Assistenz, lokal)"
           checked={ttsEnabled}
@@ -244,6 +245,67 @@ const LEARNABLE_ACTIONS: RemoteActionName[] = [
   'prevSong',
   'jumpNow',
 ];
+
+/**
+ * Akkorde aus den JSON-Dateien einmalig als Clips auf die Spur „Chords" in
+ * Live schreiben. Danach wird in Ableton bearbeitet (Clip-Name = Akkord);
+ * Songs mit Clips auf der Spur überspringt der Host.
+ */
+function ChordsToLive({ disabled }: { disabled: boolean }) {
+  const [status, setStatus] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const bumpChordsRevision = useAppStore((s) => s.bumpChordsRevision);
+  const run = async () => {
+    setBusy(true);
+    setStatus('Schreibe Akkorde nach Ableton …');
+    try {
+      const response = await fetch('/api/chords/export-to-live', { method: 'POST' });
+      const body = (await response.json()) as {
+        error?: string;
+        written?: number;
+        failed?: number;
+        trackCreated?: boolean;
+        songs?: string[];
+      };
+      if (!response.ok || body.error) {
+        setStatus(`Fehler: ${body.error ?? response.statusText}`);
+      } else if (!body.written && !body.failed) {
+        setStatus('Nichts zu tun: alle Songs mit Akkord-Datei haben schon Clips auf der Spur „Chords".');
+      } else {
+        setStatus(
+          `${body.written} Akkord-Clips für ${body.songs?.length ?? 0} Songs geschrieben` +
+            (body.trackCreated ? ' (Spur „Chords" neu angelegt)' : '') +
+            (body.failed ? `, ${body.failed} fehlgeschlagen` : '') +
+            '.',
+        );
+      }
+      bumpChordsRevision();
+    } catch (error) {
+      setStatus(`Fehler: ${(error as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <Button
+        label={busy ? 'Läuft …' : 'Akkorde nach Ableton schreiben (Spur „Chords")'}
+        testId="chords-to-live"
+        disabled={disabled || busy}
+        onClick={() => void run()}
+      />
+      <p className="text-xs text-stage-muted">
+        Einmalig: Akkorde aus den Dateien werden Clips auf der MIDI-Spur „Chords" (Clip-Name = Akkord). Danach in
+        Ableton bearbeiten – die Akkorde wandern mit, wenn Sections verschoben werden, und gelten vor den Dateien.
+      </p>
+      {status ? (
+        <p className="text-xs text-stage-text" role="status" data-testid="chords-to-live-status">
+          {status}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 function MidiCard() {
   const midi = useAppStore((s) => s.midi);

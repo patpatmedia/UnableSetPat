@@ -27,6 +27,7 @@ export const OSC_ADDR = {
     getSignatureDenominator: '/live/song/get/signature_denominator',
     getNumTracks: '/live/song/get/num_tracks',
     getTrackNames: '/live/song/get/track_names',
+    createMidiTrack: '/live/song/create_midi_track',
     /** Globale Quantisierung (Live-Enum; 4 = 1 Takt). Bestimmt, wann `cue_point/jump` greift. */
     getClipTriggerQuantization: '/live/song/get/clip_trigger_quantization',
     startPlaying: '/live/song/start_playing',
@@ -43,6 +44,9 @@ export const OSC_ADDR = {
     getArrangementClipNames: '/live/track/get/arrangement_clips/name',
     getArrangementClipStarts: '/live/track/get/arrangement_clips/start_time',
     getArrangementClipLengths: '/live/track/get/arrangement_clips/length',
+    setName: '/live/track/set/name',
+    /** UnableSet-Erweiterung des Remote Scripts: `track_id, start, länge, name`. */
+    createArrangementMidiClip: '/live/track/create_arrangement_midi_clip',
     getVolume: '/live/track/get/volume',
     setVolume: '/live/track/set/volume',
     getMute: '/live/track/get/mute',
