@@ -183,6 +183,15 @@ export function SettingsView() {
             {bridge ? `${bridge.remoteAddress}:${bridge.remotePort}` : '–'}
           </dd>
         </dl>
+        {bridge?.setupWarnings?.map((warning) => (
+          <p
+            key={warning}
+            data-testid="setup-warning"
+            className="mt-3 rounded-lg border border-stage-warn bg-stage-warn/15 p-2 text-sm text-stage-warn"
+          >
+            ⚠ {warning}
+          </p>
+        ))}
         <p className="mt-3 text-xs text-stage-muted">
           OSC-Fernsteuerung (TouchOSC/Companion): <code>/unableset/play</code>,{' '}
           <code>/unableset/stop</code>, <code>/unableset/next</code>, <code>/unableset/prev</code>,{' '}

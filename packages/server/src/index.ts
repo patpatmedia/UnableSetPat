@@ -18,7 +18,7 @@ import { parseConfig } from './config.js';
 import { createHostApp } from './hostApp.js';
 import { OscRemote } from './oscRemote.js';
 import { startMdns } from './mdns.js';
-import { ensureRemoteScript } from './remoteScript.js';
+import { checkRemoteScriptOffloaded, ensureRemoteScript } from './remoteScript.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -54,7 +54,10 @@ const log = (message: string) => {
 // Like AbleSet: bring our own Remote Script along instead of a manual install
 if (config.installRemoteScript) {
   for (const result of ensureRemoteScript({ oscHost: config.oscHost })) {
-    if (result.status !== 'unsupported-platform') log(result.message);
+    // 'offloaded' meldet checkSetup (auch in der UI)
+    if (result.status !== 'unsupported-platform' && result.status !== 'offloaded') {
+      log(result.message);
+    }
   }
 }
 
@@ -80,6 +83,8 @@ const appOptions: Parameters<typeof createHostApp>[0] = {
   oscOutTargets: config.oscOutTargets,
   ablesetPort: config.ablesetPort,
   log,
+  // OneDrive/iCloud lagert AbletonOSC gern aus — dann lädt Live es nicht
+  checkSetup: () => checkRemoteScriptOffloaded({ oscHost: config.oscHost }),
 };
 if (clientDistPath) appOptions.clientDistPath = clientDistPath;
 if (config.sheetsDir) appOptions.sheetsDir = resolve(config.sheetsDir);

@@ -70,6 +70,17 @@ export default function App() {
         </button>
       </header>
 
+      {bridge && !bridge.connected && (bridge.setupWarnings?.length ?? 0) > 0 && (
+        <div
+          data-testid="setup-warning-banner"
+          className="rounded-xl border border-stage-warn bg-stage-warn/15 p-3 text-sm text-stage-warn"
+        >
+          {bridge.setupWarnings!.map((warning) => (
+            <p key={warning}>⚠ {warning}</p>
+          ))}
+        </div>
+      )}
+
       <nav className="flex gap-1 overflow-x-auto rounded-xl border border-stage-border bg-stage-surface p-1">
         {tabs.map((tab) => (
           <button

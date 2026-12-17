@@ -245,6 +245,11 @@ export interface BridgeStatus {
   remotePort: number;
   liveVersion?: string;
   lastHeartbeatAt?: number;
+  /**
+   * Vom Host erkannte Einrichtungsprobleme, z. B. AbletonOSC in einem
+   * OneDrive-/iCloud-Ordner, dessen Dateien nur ausgelagert sind.
+   */
+  setupWarnings?: string[];
 }
 
 /** Ableton-Track im Mixer (Auszug des Live Object Model). */

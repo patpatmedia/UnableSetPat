@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   REMOTE_SCRIPT_MARKER,
+  SF_DATALESS,
+  checkRemoteScriptOffloaded,
+  findOffloadedFiles,
   parseUserLibraryFromCfg,
   ensureRemoteScript,
   findBundledRemoteScript,
@@ -97,6 +100,61 @@ describe('ensureRemoteScript', () => {
     expect(existsSync(join(moved, 'User Library', 'Remote Scripts', 'AbletonOSC', '__init__.py'))).toBe(
       true,
     );
+  });
+});
+
+describe('offloaded AbletonOSC (OneDrive/iCloud on demand)', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = join(mkdtempSync(join(tmpdir(), 'unableset-off-')), 'AbletonOSC');
+    mkdirSync(join(dir, 'abletonosc'), { recursive: true });
+    writeFileSync(join(dir, '__init__.py'), '# script');
+    writeFileSync(join(dir, 'abletonosc', 'song.py'), '# song');
+    writeFileSync(join(dir, REMOTE_SCRIPT_MARKER), 'v2\n');
+  });
+  // song.py is a cloud placeholder, the rest is local (0x40 = UF_TRACKED)
+  const flags = (paths: string[]) =>
+    paths.map((p) => (p.endsWith('song.py') ? SF_DATALESS | 0x20 : 0x40));
+
+  it('lists dataless files relative to the folder', () => {
+    expect(findOffloadedFiles(dir, 'darwin', flags)).toEqual([join('abletonosc', 'song.py')]);
+    expect(findOffloadedFiles(dir, 'darwin', (paths) => paths.map(() => 0x40))).toEqual([]);
+  });
+
+  it('only checks on macOS and tolerates missing folders or unknown flags', () => {
+    expect(findOffloadedFiles(dir, 'win32', flags)).toEqual([]);
+    expect(findOffloadedFiles(join(dir, 'nope'), 'darwin', flags)).toEqual([]);
+    expect(findOffloadedFiles(dir, 'darwin', (paths) => paths.map(() => undefined))).toEqual([]);
+  });
+
+  it('reads real flags of local files as not offloaded', () => {
+    if (process.platform !== 'darwin') return;
+    expect(findOffloadedFiles(dir, 'darwin')).toEqual([]);
+  });
+
+  it('install reports the folder as offloaded without reading or replacing it', () => {
+    const home = join(dir, '..', 'home');
+    const library = join(home, 'Music', 'Ableton', 'User Library');
+    const target = join(library, 'Remote Scripts', 'AbletonOSC');
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, REMOTE_SCRIPT_MARKER), 'v1');
+    writeFileSync(join(target, 'manager.py'), '# offloaded');
+    const readFileFlags = (paths: string[]) => paths.map(() => SF_DATALESS);
+    const options = { oscHost: '127.0.0.1', platform: 'darwin' as const, home, readFileFlags };
+
+    const [result] = ensureRemoteScript({ ...options, bundleDir: dir });
+    expect(result!.status).toBe('offloaded');
+    expect(result!.message).toContain('Immer auf diesem Gerät behalten');
+    // our older copy was not replaced
+    expect(readFileSync(join(target, REMOTE_SCRIPT_MARKER), 'utf8')).toBe('v1');
+
+    const warnings = checkRemoteScriptOffloaded(options);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('2 Datei(en)');
+    expect(checkRemoteScriptOffloaded({ ...options, oscHost: '192.168.1.20' })).toEqual([]);
+    expect(
+      checkRemoteScriptOffloaded({ ...options, readFileFlags: (paths) => paths.map(() => 0) }),
+    ).toEqual([]);
   });
 });
 

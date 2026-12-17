@@ -18,6 +18,7 @@ import {
   serializeMessage,
   setlistFromText,
   setlistToText,
+  type BridgeStatus,
   type ClientMessage,
   type CuePoint,
   type ProjectFileInfo,
@@ -53,6 +54,11 @@ export interface HostAppOptions {
   ablesetPort?: number;
   /** Ordner mit PDF-Sheets; Standard `<dataDir>/sheets`, ohne beides keine Sheets. */
   sheetsDir?: string;
+  /**
+   * Prüft die Einrichtung (z. B. ausgelagertes AbletonOSC in OneDrive); läuft
+   * beim Start und bei jedem Wechsel des Bridge-Status.
+   */
+  checkSetup?: () => string[];
   log?: (message: string) => void;
 }
 
@@ -70,7 +76,20 @@ export function createHostApp(options: HostAppOptions): HostApp {
   const { bridge, serverVersion } = options;
   const log = options.log ?? (() => {});
 
-  const store = new HostStore(serverVersion, bridge.getStatus());
+  // Einrichtungswarnungen hängen am Bridge-Status, damit die UI sie neben
+  // „Ableton getrennt“ zeigen kann
+  let lastWarningsKey = '';
+  const withSetupWarnings = (status: BridgeStatus): BridgeStatus => {
+    const warnings = options.checkSetup?.() ?? [];
+    const key = warnings.join('\n');
+    if (key !== lastWarningsKey) {
+      lastWarningsKey = key;
+      for (const warning of warnings) log(`WARNUNG: ${warning}`);
+    }
+    return warnings.length > 0 ? { ...status, setupWarnings: warnings } : status;
+  };
+
+  const store = new HostStore(serverVersion, withSetupWarnings(bridge.getStatus()));
   const engine = new SetlistEngine(bridge, log);
   const persistence = options.dataDir ? new Persistence(options.dataDir, log) : null;
 
@@ -161,7 +180,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
   };
 
   bridge.on('status', (status) => {
-    store.setBridgeStatus(status);
+    store.setBridgeStatus(withSetupWarnings(status));
     if (status.connected) {
       // Nach (Re)Connect Mixer-Zustand nachziehen
       bridge.refreshTracks().catch(() => undefined);

@@ -9,6 +9,7 @@
  * - A folder with our marker is replaced when the bundled version differs.
  */
 
+import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -27,6 +28,7 @@ export type RemoteScriptStatus =
   | 'unsupported-platform'
   | 'no-user-library'
   | 'bundle-missing'
+  | 'offloaded'
   | 'error';
 
 export interface RemoteScriptResult {
@@ -42,6 +44,84 @@ export interface EnsureRemoteScriptOptions {
   bundleDir?: string;
   /** Folder holding Live's per-version preference folders (tests). */
   prefsRoot?: string;
+  /** Reads BSD file flags per path (tests); default: `/usr/bin/stat -f %f`. */
+  readFileFlags?: FileFlagsReader;
+}
+
+/** Returns st_flags for each path (same order), or undefined when unknown. */
+export type FileFlagsReader = (paths: string[]) => (number | undefined)[];
+
+/**
+ * macOS SF_DATALESS: the file is only a placeholder of a cloud provider
+ * (OneDrive/iCloud "Files On-Demand"). Reading it makes the provider download
+ * it first — when the provider app is not running, the read fails with
+ * ETIMEDOUT, and Live cannot import AbletonOSC (then nothing listens on 11000).
+ */
+export const SF_DATALESS = 0x40000000;
+
+const statFileFlags: FileFlagsReader = (paths) => {
+  if (paths.length === 0) return [];
+  // stat only reads metadata, it never triggers a download
+  const result = spawnSync('/usr/bin/stat', ['-f', '%f', ...paths], {
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  if (result.status !== 0 || typeof result.stdout !== 'string') return paths.map(() => undefined);
+  const lines = result.stdout.trim().split('\n');
+  return paths.map((_, i) => {
+    const value = Number(lines[i]);
+    return Number.isFinite(value) ? value : undefined;
+  });
+};
+
+/**
+ * Files below `dir` (relative paths) that a cloud provider has offloaded.
+ * macOS only; elsewhere and on errors an empty list.
+ */
+export function findOffloadedFiles(
+  dir: string,
+  platform: NodeJS.Platform = process.platform,
+  readFileFlags: FileFlagsReader = statFileFlags,
+): string[] {
+  if (platform !== 'darwin' || !existsSync(dir)) return [];
+  let files: string[];
+  try {
+    // Listing a folder never downloads the files in it
+    files = readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name));
+  } catch {
+    return [];
+  }
+  const flags = readFileFlags(files);
+  return files
+    .filter((_, i) => ((flags[i] ?? 0) & SF_DATALESS) !== 0)
+    .map((file) => file.slice(dir.length + 1));
+}
+
+/** Warning text for an AbletonOSC folder with offloaded files. */
+export function offloadedMessage(target: string, count: number): string {
+  return (
+    `AbletonOSC liegt in einem Cloud-Ordner und ${count} Datei(en) sind nur ausgelagert ` +
+    `(OneDrive/iCloud „Bei Bedarf“). Live kann AbletonOSC dann nicht laden (Timeout) – ` +
+    `Cloud-App starten, im Finder auf „${dirname(target)}“ „Immer auf diesem Gerät behalten“ wählen, ` +
+    `dann Live neu starten und AbletonOSC als Control Surface wählen.`
+  );
+}
+
+/**
+ * Warnings for every local User Library whose AbletonOSC is offloaded;
+ * empty when all is fine (or Live runs on another machine).
+ */
+export function checkRemoteScriptOffloaded(options: EnsureRemoteScriptOptions): string[] {
+  const platform = options.platform ?? process.platform;
+  if (!isLocalHost(options.oscHost)) return [];
+  const home = options.home ?? homedir();
+  return userLibraryDirs(platform, home, options.prefsRoot).flatMap((library) => {
+    const target = join(library, 'Remote Scripts', REMOTE_SCRIPT_NAME);
+    const offloaded = findOffloadedFiles(target, platform, options.readFileFlags);
+    return offloaded.length > 0 ? [offloadedMessage(target, offloaded.length)] : [];
+  });
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -150,10 +230,17 @@ export function ensureRemoteScript(options: EnsureRemoteScriptOptions): RemoteSc
   if (!bundle) {
     return [{ status: 'bundle-missing', message: 'Mitgeliefertes AbletonOSC nicht gefunden.' }];
   }
-  return libraries.map((library) => installInto(library, bundle));
+  return libraries.map((library) =>
+    installInto(library, bundle, platform, options.readFileFlags),
+  );
 }
 
-function installInto(library: string, bundle: string): RemoteScriptResult {
+function installInto(
+  library: string,
+  bundle: string,
+  platform: NodeJS.Platform,
+  readFileFlags?: FileFlagsReader,
+): RemoteScriptResult {
   if (!existsSync(library)) {
     return {
       status: 'no-user-library',
@@ -167,6 +254,11 @@ function installInto(library: string, bundle: string): RemoteScriptResult {
       mkdirSync(dirname(target), { recursive: true });
       cpSync(bundle, target, { recursive: true });
       return { status: 'installed', target, message: `AbletonOSC installiert (${target}). ${PICK_HINT}` };
+    }
+    // Before reading anything: an offloaded marker would block until timeout
+    const offloaded = findOffloadedFiles(target, platform, readFileFlags);
+    if (offloaded.length > 0) {
+      return { status: 'offloaded', target, message: offloadedMessage(target, offloaded.length) };
     }
     const installed = readMarker(target);
     if (installed === undefined) {
