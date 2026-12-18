@@ -12,6 +12,7 @@ import {
   type RemoteActionName,
 } from '@unableset/shared';
 import { useAppStore } from '../store.js';
+import { CHORDS_ONLY_PARAM } from '../chordsOnly.js';
 import { send } from '../ws.js';
 import { Button, Card, Toggle } from '../components/ui.js';
 import { TABS } from '../tabs.js';
@@ -42,6 +43,8 @@ export function SettingsView() {
   const setChordBars = useAppStore((s) => s.setChordBars);
   const chordAdaptiveZoom = useAppStore((s) => s.chordAdaptiveZoom);
   const setChordAdaptiveZoom = useAppStore((s) => s.setChordAdaptiveZoom);
+  const chordNashvilleBadge = useAppStore((s) => s.chordNashvilleBadge);
+  const setChordNashvilleBadge = useAppStore((s) => s.setChordNashvilleBadge);
   const setTtsEnabled = useAppStore((s) => s.setTtsEnabled);
   const clockRules = useAppStore((s) => s.clockRules);
   const bridge = useAppStore((s) => s.bridge);
@@ -184,6 +187,13 @@ export function SettingsView() {
           checked={chordAdaptiveZoom}
           disabled={!chordStrip}
           onChange={setChordAdaptiveZoom}
+        />
+        <Toggle
+          label="Akkord-Laufband: Nashville-Nummern zusätzlich als Badge (aus der Tonart des Songs)"
+          testId="chord-nashville-badge-toggle"
+          checked={chordNashvilleBadge}
+          disabled={!chordStrip}
+          onChange={setChordNashvilleBadge}
         />
         <ChordsToLive disabled={locked} />
         <Toggle
@@ -446,21 +456,24 @@ function MirrorsCard() {
   );
 }
 
+/** QR-Codes: volle App und reine Akkord-Ansicht (für ein Gerät, das nur Akkorde zeigt). */
 function QrPanel() {
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
+  const [codes, setCodes] = useState<{ label: string; hint: string; url: string; dataUrl: string }[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const info = (await (await fetch('/api/info')).json()) as { urls: string[] };
-        const target = info.urls[0] ?? location.origin;
-        const dataUrl = await QRCode.toDataURL(target, { margin: 1, width: 180 });
-        if (!cancelled) {
-          setUrl(target);
-          setQrDataUrl(dataUrl);
-        }
+        const base = (info.urls[0] ?? location.origin).replace(/\/$/, '');
+        const targets = [
+          { label: 'Weitere Geräte verbinden', hint: 'volle App', url: base },
+          { label: 'Nur Akkorde', hint: 'Songname, Section und Akkorde — ohne Bedienung', url: `${base}/?${CHORDS_ONLY_PARAM}` },
+        ];
+        const result = await Promise.all(
+          targets.map(async (target) => ({ ...target, dataUrl: await QRCode.toDataURL(target.url, { margin: 1, width: 180 }) })),
+        );
+        if (!cancelled) setCodes(result);
       } catch {
         // offline/kein LAN — QR ist optional
       }
@@ -470,14 +483,21 @@ function QrPanel() {
     };
   }, []);
 
-  if (!qrDataUrl) return null;
+  if (codes.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-center gap-4">
-      <img src={qrDataUrl} alt="QR-Code zur Host-URL" className="rounded-lg bg-white p-1" />
-      <div className="min-w-0 text-sm">
-        <p className="font-semibold">Weitere Geräte verbinden</p>
-        <p className="break-all font-mono text-stage-muted">{url}</p>
-      </div>
+    <div className="flex flex-wrap gap-6">
+      {codes.map((code) => (
+        <div key={code.url} className="flex min-w-0 flex-wrap items-center gap-4" data-testid="qr-code">
+          <img src={code.dataUrl} alt={`QR-Code: ${code.label}`} className="rounded-lg bg-white p-1" />
+          <div className="min-w-0 max-w-64 text-sm">
+            <p className="font-semibold">{code.label}</p>
+            <p className="text-stage-muted">{code.hint}</p>
+            <a href={code.url} className="break-all font-mono text-stage-muted underline">
+              {code.url}
+            </a>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.js';
+import { ChordsOnlyView } from './views/ChordsOnlyView.js';
+import { isChordsOnlyUrl } from './chordsOnly.js';
 import { connectToHost } from './ws.js';
 import './index.css';
 
@@ -30,6 +32,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {isChordsOnlyUrl(window.location.search) ? <ChordsOnlyView /> : <App />}
   </StrictMode>,
 );

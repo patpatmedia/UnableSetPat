@@ -31,6 +31,10 @@ export interface LocalPrefs {
   chordBars: number;
   /** Akkord-Laufband: bei schnellen Wechseln automatisch reinzoomen. */
   chordAdaptiveZoom: boolean;
+  /** Akkord-Laufband: Nashville-Nummer zusätzlich als kleines Badge. */
+  chordNashvilleBadge: boolean;
+  /** Reine Akkord-Ansicht: Nashville-Nummern statt Akkordnamen. */
+  chordsOnlyNashville: boolean;
 }
 
 export const CHORD_BARS_MIN = 2;
@@ -46,6 +50,8 @@ export const DEFAULT_PREFS: LocalPrefs = {
   chordStrip: true,
   chordBars: 10,
   chordAdaptiveZoom: false,
+  chordNashvilleBadge: false,
+  chordsOnlyNashville: false,
 };
 
 export const PREFS_KEY = 'unableset-prefs';
@@ -58,6 +64,8 @@ const BOOLEAN_KEYS = [
   'tabletSetlistSidebar',
   'chordStrip',
   'chordAdaptiveZoom',
+  'chordNashvilleBadge',
+  'chordsOnlyNashville',
 ] as const satisfies readonly (keyof LocalPrefs)[];
 
 type PrefsStorage = Pick<Storage, 'getItem' | 'setItem'>;

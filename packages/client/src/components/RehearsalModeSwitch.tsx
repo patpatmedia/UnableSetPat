@@ -1,7 +1,7 @@
 /**
  * Probemodus-Schalter „Live / Bearbeiten" + ⟳ „Locators neu laden" für den App-Kopf
  * (neben Host/Ableton).
- * Erscheint nur in der Performance-Ansicht und nur, solange der Probemodus an
+ * Bedienbar nur in der Performance-Ansicht (sonst unsichtbarer Platzhalter) und nur, solange der Probemodus an
  * ist, die Ansicht entsperrt ist und es eine aktive Setlist gibt.
  */
 
@@ -23,9 +23,11 @@ const OPTIONS: { value: PlaybackMode; label: string; hint: string }[] = [
 ];
 
 export function RehearsalModeSwitch() {
+  // Auf den anderen Tabs bleibt der Platz frei (unsichtbar), damit die Tabs im
+  // Kopf beim Wechseln nicht verrutschen.
+  const onPerformance = useAppStore((s) => s.view === "performance");
   const visible = useAppStore(
     (s) =>
-      s.view === "performance" &&
       s.rehearsalMode &&
       !s.locked &&
       selectActiveSetlist(s) !== undefined,
@@ -35,7 +37,11 @@ export function RehearsalModeSwitch() {
   if (!visible) return null;
 
   return (
-    <div className="flex items-center gap-1">
+    <div
+      className={`flex items-center gap-1 ${onPerformance ? "" : "invisible"}`}
+      aria-hidden={!onPerformance}
+      inert={!onPerformance}
+    >
       <div
         role="radiogroup"
         aria-label="Probemodus: Live oder Bearbeiten"

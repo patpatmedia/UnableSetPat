@@ -4,7 +4,7 @@
  * frischem Datenordner. Ports über Env überschreibbar.
  */
 
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -30,6 +30,25 @@ await simulator.open();
 console.log(`[e2e-stack] Simulator auf UDP :${OSC_PORT}`);
 
 const dataDir = mkdtempSync(join(tmpdir(), 'unableset-e2e-'));
+// Akkorde für den Demo-Song „Neonlicht" (Laufband, reine Akkord-Ansicht)
+mkdirSync(join(dataDir, 'sheets', 'chords'), { recursive: true });
+const bars = (...names) => names.map((chord, i) => ({ beat: i * 4, chord }));
+writeFileSync(
+  join(dataDir, 'sheets', 'chords', 'neonlicht.chords.json'),
+  JSON.stringify({
+    version: 1,
+    song: 'Neonlicht',
+    key: 'C',
+    timeSig: [4, 4],
+    sections: [
+      { name: 'Intro', lengthBeats: 16, chords: bars('C', 'G', 'Am', 'F') },
+      { name: 'Verse 1', lengthBeats: 32, chords: bars('C', 'G', 'Am', 'F', 'C', 'G', 'F', 'F') },
+      { name: 'Chorus', lengthBeats: 32, chords: bars('F', 'G', 'Am', 'C', 'F', 'G', 'C', 'C') },
+      { name: 'Verse 2', lengthBeats: 32, chords: bars('C', 'G', 'Am', 'F', 'C', 'G', 'F', 'F') },
+      { name: 'Chorus 2', lengthBeats: 32, chords: bars('F', 'G', 'Am', 'C', 'F', 'G', 'C', 'C') },
+    ],
+  }),
+);
 const server = spawn(
   process.execPath,
   [

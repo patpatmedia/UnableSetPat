@@ -14,13 +14,14 @@
  * Renders nothing when the current song has no chord file.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   adaptiveChordPixelsPerBeat,
   buildChordStrip,
   chordStripBasePixelsPerBeat,
   chordChartForSong,
   chordStripOffset,
+  nashvilleNumber,
   continuesIntoNextSong,
   currentChordItemKey,
   findSongAtBeat,
@@ -38,9 +39,19 @@ export interface ChordStripProps {
   pixelsPerBeat?: number;
   /** Playhead position as a fraction of the width. */
   playheadFraction?: number;
+  /** Große Darstellung (reine Akkord-Ansicht auf einem eigenen Gerät). */
+  big?: boolean;
+  /** Nashville-Nummern statt Akkordnamen (ohne Tonart bleibt der Akkordname). */
+  nashville?: boolean;
 }
 
-export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25 }: ChordStripProps) {
+/** Schriftgröße (px), damit der Akkordname in die Breite passt — zwischen min und max. */
+function fittedFontPx(text: string, boxWidth: number, max: number, min: number): number {
+  const fit = (boxWidth - 14) / (Math.max(1, text.length) * 0.62);
+  return Math.max(min, Math.min(max, fit));
+}
+
+export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false, nashville = false }: ChordStripProps) {
   const songs = useAppStore((s) => s.songs);
   const setlists = useAppStore((s) => s.setlists);
   const activeSetlistId = useAppStore((s) => s.activeSetlistId);
@@ -49,7 +60,14 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25 }: ChordStri
   const position = useLivePosition();
   const chordBars = useAppStore((s) => s.chordBars);
   const adaptiveZoom = useAppStore((s) => s.chordAdaptiveZoom);
+  const nashvilleBadge = useAppStore((s) => s.chordNashvilleBadge) && !nashville;
   const reducedMotion = usePrefersReducedMotion();
+  const isPlaying = useAppStore((s) => s.transport.isPlaying);
+  const reportedPosition = useAppStore((s) => s.transport.positionBeats);
+  // Im Stopp von Hand verschoben (Beats relativ zur Position). Gilt nur, solange
+  // Song und Position gleich bleiben — Play oder ein Sprung setzt es zurück.
+  const [manual, setManual] = useState({ anchor: '', beats: 0 });
+  const drag = useRef<{ x: number; beats: number } | null>(null);
 
   const fallbackSong = findSongAtBeat(songs, position);
   const song = (currentSongId ? songs.find((candidate) => candidate.id === currentSongId) : undefined) ?? fallbackSong;
@@ -91,10 +109,18 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25 }: ChordStri
 
   const stripBeat = stripBeatAt(song, position);
   // Reduced motion: move in whole beats instead of a continuous glide
-  const scrollBeat = reducedMotion ? Math.floor(stripBeat) : stripBeat;
-  const basePixelsPerBeat = chordStripBasePixelsPerBeat(width, chordBars);
+  const playBeat = reducedMotion ? Math.floor(stripBeat) : stripBeat;
+  const anchor = `${song.id}:${reportedPosition}`;
+  const manualBeats = !isPlaying && manual.anchor === anchor ? manual.beats : 0;
+  const lastBeat = strip.items.reduce((end, item) => Math.max(end, item.kind === 'song' ? item.startBeat : item.endBeat), 0);
+  // Angezeigte Stelle: Position plus Verschiebung von Hand (im Stopp)
+  const scrollBeat = Math.min(lastBeat, Math.max(-4, playBeat + manualBeats));
+  // Groß (reine Akkord-Ansicht): höchstens 6 Takte, damit die großen Akkordnamen passen
+  const basePixelsPerBeat = chordStripBasePixelsPerBeat(width, big ? Math.min(chordBars, 6) : chordBars);
   // Adaptiv: um den Playhead verankert, weich rein/raus (stetig in der Position)
-  const zoomed = adaptiveZoom ? adaptiveChordPixelsPerBeat(strip, scrollBeat, basePixelsPerBeat) : basePixelsPerBeat;
+  const zoomed = adaptiveZoom
+    ? adaptiveChordPixelsPerBeat(strip, scrollBeat, basePixelsPerBeat, big ? { minChordPx: 190 } : {})
+    : basePixelsPerBeat;
   const viewport: ChordStripViewport = {
     width,
     pixelsPerBeat: pixelsPerBeat ?? zoomed,
@@ -104,14 +130,53 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25 }: ChordStri
   const offset = chordStripOffset(scrollBeat, viewport);
   const visible = width > 0 ? visibleChordStripItems(strip, scrollBeat, viewport) : [];
   const activeKey = currentChordItemKey(strip, stripBeat);
+  // Echte Position: beim Blättern wandert die Linie mit aus dem Bild
+  const playheadX = playheadFraction * width + (playBeat - scrollBeat) * viewport.pixelsPerBeat;
+
+  const scrollBy = (beats: number) =>
+    setManual({ anchor, beats: Math.min(lastBeat - playBeat, Math.max(-4 - playBeat, manualBeats + beats)) });
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (isPlaying) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { x: event.clientX, beats: manualBeats };
+  };
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = drag.current;
+    if (!start || isPlaying) return;
+    const beats = start.beats - (event.clientX - start.x) / viewport.pixelsPerBeat;
+    setManual({ anchor, beats: Math.min(lastBeat - playBeat, Math.max(-4 - playBeat, beats)) });
+  };
+  const endDrag = () => {
+    drag.current = null;
+  };
+  const onWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    if (isPlaying) return;
+    // Trackpad-Wischen (deltaX) oder Shift + Mausrad
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.shiftKey ? event.deltaY : 0;
+    if (delta !== 0) scrollBy(delta / viewport.pixelsPerBeat);
+  };
 
   return (
     <section
-      className="rounded-2xl border border-stage-border bg-stage-surface p-3 sm:p-4"
+      className={`relative ${big ? '' : 'rounded-2xl border border-stage-border bg-stage-surface p-3 sm:p-4'}`}
       aria-label="Akkord-Laufband"
       data-testid="chord-strip"
     >
-      <div ref={setContainer} className="relative h-24 overflow-hidden rounded-xl bg-stage-surface-2 sm:h-28" aria-hidden>
+      <div
+        ref={setContainer}
+        className={`relative overflow-hidden overscroll-x-contain rounded-xl bg-stage-surface-2 ${
+          big ? 'h-56 sm:h-72' : 'h-24 sm:h-28'
+        } ${isPlaying ? '' : 'cursor-grab active:cursor-grabbing'}`}
+        // Im Stopp horizontal ziehen/wischen, vertikal scrollt die Seite weiter
+        style={{ touchAction: isPlaying ? 'auto' : 'pan-y' }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onWheel={onWheel}
+        data-testid="chord-strip-viewport"
+        aria-hidden
+      >
         <div
           className="absolute inset-y-0 left-0 will-change-transform"
           style={{ transform: `translate3d(${-offset}px, 0, 0)` }}
@@ -139,9 +204,9 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25 }: ChordStri
                   style={{ left: x, width: itemWidth }}
                 >
                   <span
-                    className={`absolute left-1 truncate text-[11px] font-semibold uppercase tracking-wide text-stage-muted ${
-                      item.songIndex === 1 ? 'top-6' : 'top-1'
-                    }`}
+                    className={`absolute left-1 truncate font-semibold uppercase tracking-wide text-stage-muted ${
+                      big ? 'text-base sm:text-xl' : 'text-[11px]'
+                    } ${item.songIndex === 1 ? (big ? 'top-9' : 'top-6') : 'top-1'}`}
                     style={{ maxWidth: Math.max(0, itemWidth - 8) }}
                   >
                     {item.name}
@@ -151,26 +216,40 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25 }: ChordStri
             }
             const active = item.key === activeKey;
             const past = item.songIndex === 0 && item.endBeat <= stripBeat;
+            const number = nashvilleNumber(item.chord, item.musicalKey);
+            const label = nashville ? (number ?? item.chord) : item.chord;
+            const boxWidth = Math.max(0, itemWidth - 2);
+            const fontPx = big
+              ? fittedFontPx(label, boxWidth, width >= 640 ? 72 : 48, 24)
+              : fittedFontPx(label, boxWidth, width >= 640 ? 30 : 24, 14);
             return (
               <div
                 key={item.key}
-                className={`absolute bottom-2 flex h-12 items-center overflow-hidden rounded-md border-l-2 px-1.5 sm:h-14 ${
+                className={`absolute bottom-2 flex items-center overflow-hidden rounded-md border-l-2 px-1.5 ${
+                  big ? 'h-32 sm:h-44' : 'h-12 sm:h-14'
+                } ${
                   active
                     ? 'border-stage-accent bg-stage-accent/25 text-stage-text'
                     : past
                       ? 'border-stage-border text-stage-muted/50'
                       : 'border-stage-muted/60 text-stage-text'
                 }`}
-                style={{ left: x, width: Math.max(0, itemWidth - 2) }}
+                style={{ left: x, width: boxWidth }}
                 data-active={active}
               >
-                <span
-                  className={`whitespace-nowrap font-bold ${
-                    item.chord.length > 4 ? 'text-lg sm:text-xl' : item.chord.length > 3 ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
-                  }`}
-                >
-                  {item.chord}
+                <span className="whitespace-nowrap font-bold leading-none" style={{ fontSize: fontPx }}>
+                  {label}
                 </span>
+                {nashvilleBadge && number ? (
+                  <span
+                    className={`absolute left-1.5 top-1 rounded bg-stage-surface/80 px-1 font-semibold tabular-nums text-stage-muted ${
+                      big ? 'text-base' : 'text-[10px] leading-tight'
+                    }`}
+                    data-testid="chord-nashville-badge"
+                  >
+                    {number}
+                  </span>
+                ) : null}
               </div>
             );
           })}
@@ -178,9 +257,19 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25 }: ChordStri
         {/* Playhead */}
         <div
           className="pointer-events-none absolute inset-y-0 w-0.5 bg-stage-text"
-          style={{ left: `${playheadFraction * 100}%` }}
+          style={{ left: playheadX }}
         />
       </div>
+      {manualBeats !== 0 ? (
+        <button
+          type="button"
+          onClick={() => setManual({ anchor: '', beats: 0 })}
+          className="absolute right-5 top-5 z-10 rounded-lg border border-stage-accent bg-stage-surface px-2 py-1 text-xs font-bold text-stage-accent sm:right-6 sm:top-6"
+          data-testid="chord-strip-back"
+        >
+          ⟲ Zur Position
+        </button>
+      ) : null}
     </section>
   );
 }

@@ -1,0 +1,69 @@
+// Akkord-Laufband, reine Akkord-Ansicht und stabiler App-Kopf (Demo-Akkorde aus scripts/e2e-stack.mjs)
+import { expect, test, type Page } from '@playwright/test';
+
+/** Unabhängig von vorherigen Tests: gestoppt am Anfang von „Neonlicht". */
+async function resetToFirstSong(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.getByTestId('tab-performance').click();
+  await page.getByTestId('btn-stop').click();
+  await page.getByTestId('tab-setlist').click();
+  await page.getByTestId('entry-queue-0').click();
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Neonlicht/);
+}
+
+test.beforeEach(async ({ page }) => {
+  await resetToFirstSong(page);
+});
+
+test.afterEach(async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('tab-performance').click();
+  await page.getByTestId('btn-stop').click();
+});
+test('Tabs bleiben beim Wechseln an derselben Stelle (Probemodus)', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await page.goto('/');
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').check();
+  await page.getByTestId('tab-performance').click();
+  const a = await page.getByTestId('tab-setlist').boundingBox();
+  await page.getByTestId('tab-setlist').click();
+  const b = await page.getByTestId('tab-setlist').boundingBox();
+  expect(b?.x).toBe(a?.x);
+});
+test('Akkord-Laufband lässt sich im Stopp ziehen, Play setzt zurück; Gecuet-Zeile', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto('/');
+  await expect(page.getByTestId('chord-strip')).toBeVisible();
+  const vp = page.getByTestId('chord-strip-viewport');
+  const box = (await vp.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.8, box.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.2, box.y + 40, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByTestId('chord-strip-back')).toBeVisible();
+  await page.getByTestId('btn-play').click();
+  await expect(page.getByTestId('chord-strip-back')).toHaveCount(0);
+  await page.getByTestId('btn-next').click();
+  await expect(page.getByTestId('queue-banner')).toBeVisible();
+});
+test('reine Akkord-Ansicht (/?akkorde) ohne Bedienung', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await page.goto('/?akkorde');
+  await expect(page.getByTestId('chords-only-song')).toHaveText('Neonlicht');
+  await expect(page.getByTestId('chords-only-section')).toHaveText('Intro');
+  await expect(page.getByTestId('btn-play')).toHaveCount(0);
+  await expect(page.locator('nav')).toHaveCount(0);
+  // Demo-Song „Neonlicht" steht in C: C → 1, G → 5, Am → 6m
+  await page.getByTestId('chords-notation-nashville').click();
+  await expect(page.locator('[data-testid="chord-strip"] [data-active="true"]')).toHaveText('1');
+  await expect(page.getByTestId('chord-strip')).toContainText('6m');
+  await page.getByTestId('chords-notation-letters').click();
+  await expect(page.locator('[data-testid="chord-strip"] [data-active="true"]')).toHaveText('C');
+});
+test('Settings zeigen zwei QR-Codes (App und nur Akkorde)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('tab-settings').click();
+  await expect(page.getByTestId('qr-code')).toHaveCount(2);
+});

@@ -20,6 +20,7 @@ import {
   chordChartsFromLiveClips,
   chordClipsForLive,
   chordStripBasePixelsPerBeat,
+  nashvilleNumber,
 } from './chords.js';
 import type { Section, Song } from './types.js';
 
@@ -364,13 +365,17 @@ describe('Akkord-Laufband: Zoom', () => {
     expect(chordStripBasePixelsPerBeat(800, 2)).toBe(100);
   });
 
-  it('bleibt bei langsamen Wechseln auf dem Basis-Zoom', () => {
-    expect(adaptiveChordPixelsPerBeat(strip, 2, 20)).toBe(20);
+  it('zoomt bei langsamen Wechseln raus, höchstens auf die Hälfte', () => {
+    expect(adaptiveChordPixelsPerBeat(strip, 2, 20)).toBe(10);
+    // Ein Akkord pro Takt: so weit raus, dass jeder noch 72 px hat (72 / 4 Beats)
+    const bars = { songEndBeat: 64, items: Array.from({ length: 16 }, (_, i) => chord(`t${i}`, i * 4, i * 4 + 4)) };
+    expect(adaptiveChordPixelsPerBeat(bars, 20, 20)).toBe(18);
+    expect(adaptiveChordPixelsPerBeat(bars, 20, 20, { minFactor: 1 })).toBe(20);
   });
 
   it('zoomt bei schnellen Wechseln rein, höchstens maxFactor', () => {
     expect(adaptiveChordPixelsPerBeat(strip, 31, 20)).toBe(60);
-    expect(adaptiveChordPixelsPerBeat(strip, 31, 20, { maxFactor: 10 })).toBe(128);
+    expect(adaptiveChordPixelsPerBeat(strip, 31, 20, { maxFactor: 10 })).toBe(144);
   });
 
   it('blendet weich ein: kein Sprung zwischen benachbarten Positionen', () => {
@@ -380,7 +385,7 @@ describe('Akkord-Laufband: Zoom', () => {
       expect(Math.abs(value - previous)).toBeLessThan(3);
       previous = value;
     }
-    expect(adaptiveChordPixelsPerBeat(strip, 50, 20)).toBe(20);
+    expect(adaptiveChordPixelsPerBeat(strip, 50, 20)).toBe(10);
   });
 
   // Zwei schnelle Passagen mit ruhiger Lücke dazwischen
@@ -401,7 +406,7 @@ describe('Akkord-Laufband: Zoom', () => {
   it('zoomt bei langer ruhiger Lücke dazwischen wieder raus', () => {
     const far = twoPassages(40);
     expect(adaptiveChordPixelsPerBeat(far, 34, 20)).toBe(60);
-    expect(adaptiveChordPixelsPerBeat(far, 56, 20)).toBe(20);
+    expect(adaptiveChordPixelsPerBeat(far, 56, 20)).toBe(10);
     expect(adaptiveChordPixelsPerBeat(far, 77, 20)).toBe(60);
     expect(adaptiveChordPixelsPerBeat(far, 56, 20, { holdGapBeats: 64 })).toBe(60);
   });
@@ -468,5 +473,29 @@ describe('Akkord-Spur in Ableton', () => {
       { startBeats: 120, lengthBeats: 8, chord: 'A' },
     ]);
     expect(chordClipsForLive([liveSong], [file], [{ name: 'E', timeBeats: 104 }]).clips).toEqual([]);
+  });
+});
+
+describe('nashvilleNumber', () => {
+  it('rechnet Akkorde in Stufen der Tonart um', () => {
+    expect(nashvilleNumber('E', 'E')).toBe('1');
+    expect(nashvilleNumber('A', 'E')).toBe('4');
+    expect(nashvilleNumber('B7', 'E')).toBe('57');
+    expect(nashvilleNumber('C#m', 'E')).toBe('6m');
+    expect(nashvilleNumber('A/C#', 'E')).toBe('4/6');
+    expect(nashvilleNumber('Dsus', 'G')).toBe('5sus');
+    expect(nashvilleNumber('F', 'G')).toBe('b7');
+    expect(nashvilleNumber('Bb', 'F')).toBe('4');
+    expect(nashvilleNumber('Gb', 'Db')).toBe('4');
+  });
+  it('Moll-Tonarten zählen von der parallelen Dur-Tonart', () => {
+    expect(nashvilleNumber('Am', 'Am')).toBe('6m');
+    expect(nashvilleNumber('C', 'A-Moll')).toBe('1');
+    expect(nashvilleNumber('E', 'c#m')).toBe('1');
+  });
+  it('ohne Tonart oder bei N.C. keine Nummer', () => {
+    expect(nashvilleNumber('E', undefined)).toBeUndefined();
+    expect(nashvilleNumber('E', '?')).toBeUndefined();
+    expect(nashvilleNumber('N.C.', 'E')).toBeUndefined();
   });
 });

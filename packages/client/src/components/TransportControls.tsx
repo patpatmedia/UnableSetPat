@@ -71,6 +71,62 @@ export function TransportControls({ showLoop = true }: { showLoop?: boolean } = 
           ariaLabel={editing ? 'Nächsten Eintrag anzeigen' : 'Nächster Song'}
           onClick={() => stepSong(1)}
         />
+        {engine.queued ? (
+          <div
+            data-testid="queue-banner"
+            role="status"
+            aria-live="polite"
+            // In derselben Zeile wie die Transport-Buttons; zu schmal → eigene Zeile
+            className="flex min-h-14 min-w-[min(100%,17rem)] flex-1 items-center gap-2 rounded-xl border border-stage-warn/50 bg-stage-warn/10 py-1.5 pl-3 pr-1.5"
+          >
+            <span
+              className="min-w-0 flex-1 truncate text-sm"
+              title={queuedSong?.title ?? engine.queued.songId}
+            >
+              <span className="font-bold text-stage-warn">Gecuet:</span>{' '}
+              <span className="font-semibold">{queuedSong?.title ?? engine.queued.songId}</span>
+              <span className="ml-2 text-xs text-stage-muted">
+                {engine.queued.atNextBar ? (
+                  'am nächsten Takt'
+                ) : (
+                  <>
+                    {engine.jumpMode}
+                    {loopFull ? ' · Loop läuft zu Ende' : ''}
+                  </>
+                )}
+              </span>
+            </span>
+            <div className="flex shrink-0 gap-1.5">
+              {transport.isPlaying && !engine.queued.atNextBar && (loopFull || engine.jumpMode !== 'quantized') ? (
+                <Button
+                  testId="btn-jump-next-bar"
+                  label="⤳ Takt"
+                  ariaLabel="Am nächsten Takt springen"
+                  variant="warn"
+                  size="sm"
+                  disabled={editing}
+                  onClick={() => send({ type: 'jumpNextBar' })}
+                />
+              ) : null}
+              <Button
+                testId="btn-jump-now"
+                label="⤳ Jetzt"
+                ariaLabel="Jetzt springen"
+                variant="warn"
+                size="sm"
+                disabled={editing}
+                onClick={() => send({ type: 'jumpNow' })}
+              />
+              <Button
+                label="✕"
+                ariaLabel="Queue verwerfen"
+                size="sm"
+                disabled={editing}
+                onClick={() => send({ type: 'clearQueue' })}
+              />
+            </div>
+          </div>
+        ) : null}
         {engine.safeMode ? (
           <span className="ml-auto rounded-full bg-stage-warn/15 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-stage-warn">
             Safe Mode
@@ -80,56 +136,6 @@ export function TransportControls({ showLoop = true }: { showLoop?: boolean } = 
 
       {showLoop ? <LoopBanner /> : null}
 
-      {engine.queued ? (
-        <div
-          data-testid="queue-banner"
-          role="status"
-          aria-live="polite"
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-stage-warn/50 bg-stage-warn/10 px-4 py-3"
-        >
-          <span className="text-sm">
-            <span className="font-bold text-stage-warn">Gecuet:</span>{' '}
-            <span className="font-semibold">{queuedSong?.title ?? engine.queued.songId}</span>
-            <span className="ml-2 text-stage-muted">
-              {engine.queued.atNextBar ? (
-                'springt am nächsten Takt'
-              ) : (
-                <>
-                  Modus: {engine.jumpMode}
-                  {loopFull ? ' · Loop läuft zu Ende' : ''}
-                  {transport.isPlaying ? ' — springt an der Grenze' : ''}
-                </>
-              )}
-            </span>
-          </span>
-          <div className="ml-auto flex gap-2">
-            {transport.isPlaying && !engine.queued.atNextBar && (loopFull || engine.jumpMode !== 'quantized') ? (
-              <Button
-                testId="btn-jump-next-bar"
-                label="⤳ Nächster Takt"
-                ariaLabel="Am nächsten Takt springen"
-                variant="warn"
-                disabled={editing}
-                onClick={() => send({ type: 'jumpNextBar' })}
-              />
-            ) : null}
-            <Button
-              testId="btn-jump-now"
-              label="⤳ Jetzt"
-              ariaLabel="Jetzt springen"
-              variant="warn"
-              disabled={editing}
-              onClick={() => send({ type: 'jumpNow' })}
-            />
-            <Button
-              label="✕"
-              ariaLabel="Queue verwerfen"
-              disabled={editing}
-              onClick={() => send({ type: 'clearQueue' })}
-            />
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

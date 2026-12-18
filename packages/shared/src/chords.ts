@@ -385,7 +385,16 @@ export function continuesIntoNextSong(
 }
 
 export type ChordStripItem =
-  | { kind: 'chord'; key: string; chord: string; startBeat: number; endBeat: number; songIndex: 0 | 1 }
+  | {
+      kind: 'chord';
+      key: string;
+      chord: string;
+      startBeat: number;
+      endBeat: number;
+      songIndex: 0 | 1;
+      /** Tonart des Songs (Akkord-Datei, sonst Live) — für Nashville-Nummern. */
+      musicalKey?: string;
+    }
   | { kind: 'section'; key: string; name: string; startBeat: number; endBeat: number; songIndex: 0 | 1 }
   | { kind: 'song'; key: string; title: string; startBeat: number };
 
@@ -412,7 +421,13 @@ export function buildChordStrip(input: ChordStripInput): ChordStrip {
   const items: ChordStripItem[] = [];
   if (!current.chart) return { items, songEndBeat };
 
-  const pushSections = (sections: TimelineSection[], offset: number, songIndex: 0 | 1, limit: number) => {
+  const pushSections = (
+    sections: TimelineSection[],
+    offset: number,
+    songIndex: 0 | 1,
+    limit: number,
+    musicalKey: string | undefined,
+  ) => {
     sections.forEach((section, index) => {
       const start = section.startBeat + offset;
       const end = Math.min(start + section.lengthBeats, limit);
@@ -428,6 +443,7 @@ export function buildChordStrip(input: ChordStripInput): ChordStrip {
           startBeat: chordStart,
           endBeat: Math.min(chord.endBeat + offset, end),
           songIndex,
+          ...(musicalKey ? { musicalKey } : {}),
         });
       });
     });
@@ -435,7 +451,7 @@ export function buildChordStrip(input: ChordStripInput): ChordStrip {
 
   const timeline = buildChordTimeline(current.song, current.chart);
   // Chart sections reaching past the song end are cut at the end
-  pushSections(timeline, -current.song.startBeat, 0, songEndBeat);
+  pushSections(timeline, -current.song.startBeat, 0, songEndBeat, current.chart.key ?? current.song.musicalKey);
 
   if (next?.chart) {
     const nextTimeline = buildChordTimeline(next.song, next.chart);
@@ -445,7 +461,13 @@ export function buildChordStrip(input: ChordStripInput): ChordStrip {
     if (firstWithChords >= 0) {
       items.push({ kind: 'song', key: `1:${next.song.id}`, title: next.song.title, startBeat: songEndBeat });
       // Same spacing as once the next song is current, so nothing jumps at the switch
-      pushSections(nextTimeline.slice(0, firstWithChords + 1), songEndBeat - next.song.startBeat, 1, Infinity);
+      pushSections(
+        nextTimeline.slice(0, firstWithChords + 1),
+        songEndBeat - next.song.startBeat,
+        1,
+        Infinity,
+        next.chart?.key ?? next.song.musicalKey,
+      );
     }
   }
   return { items, songEndBeat };
@@ -517,6 +539,53 @@ export function currentChordItemKey(strip: ChordStrip, stripBeat: number): strin
 }
 
 // ---------------------------------------------------------------------------
+// Nashville Number System
+// ---------------------------------------------------------------------------
+
+const NOTE_PITCH: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const DEGREES = ['1', 'b2', '2', 'b3', '3', '4', '#4', '5', 'b6', '6', 'b7', '7'];
+
+function pitchClass(note: string): number | undefined {
+  const base = NOTE_PITCH[note[0] ?? ''];
+  if (base === undefined) return undefined;
+  let pitch = base;
+  for (const sign of note.slice(1)) pitch += sign === '#' || sign === '♯' ? 1 : sign === 'b' || sign === '♭' ? -1 : 0;
+  return (pitch + 12) % 12;
+}
+
+/**
+ * Tonart wie „E", „F#", „Bb", „C#m", „A-Moll", „Am": Grundton und Dur/Moll.
+ * Deutsch „H" wird als B gelesen.
+ */
+export function parseMusicalKey(key: string): { tonic: number; minor: boolean } | undefined {
+  const match = /^\s*([A-Ha-h])([#b♯♭]?)\s*(.*)$/.exec(key);
+  if (!match) return undefined;
+  const letter = match[1]!.toUpperCase() === 'H' ? 'B' : match[1]!.toUpperCase();
+  const tonic = pitchClass(letter + (match[2] ?? ''));
+  if (tonic === undefined) return undefined;
+  const rest = (match[3] ?? '').trim();
+  const minor = /^(m(?!aj)|min|-|moll|minor)/i.test(rest) || (match[1] !== letter && rest === '');
+  return { tonic, minor };
+}
+
+/**
+ * Akkord als Nashville-Nummer in der Tonart, z. B. in E: „E" → „1", „C#m" → „6m",
+ * „A/C#" → „4/6", „Dsus" → „b7sus". Moll-Tonarten zählen von der parallelen
+ * Dur-Tonart (Am → 6m, wie in Nashville-Charts üblich). Ohne lesbare Tonart
+ * oder bei „N.C." `undefined`.
+ */
+export function nashvilleNumber(chord: string, key: string | undefined): string | undefined {
+  if (!key) return undefined;
+  const parsedKey = parseMusicalKey(key);
+  if (!parsedKey) return undefined;
+  const match = /^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/.exec(chord.trim());
+  if (!match) return undefined;
+  const major = parsedKey.minor ? (parsedKey.tonic + 3) % 12 : parsedKey.tonic;
+  const degree = (note: string) => DEGREES[((pitchClass(note) ?? 0) - major + 12) % 12]!;
+  return `${degree(match[1]!)}${match[2] ?? ''}${match[3] ? `/${degree(match[3])}` : ''}`;
+}
+
+// ---------------------------------------------------------------------------
 // Zoom
 // ---------------------------------------------------------------------------
 
@@ -531,6 +600,8 @@ export interface AdaptiveZoomOptions {
   minChordPx?: number;
   /** Zoom in at most this factor over the base zoom. */
   maxFactor?: number;
+  /** Zoom out down to this factor of the base zoom where chords change slowly. */
+  minFactor?: number;
   /** Beats after the playhead that count fully. */
   lookAheadBeats?: number;
   /** Beats before the playhead that count fully. */
@@ -547,7 +618,8 @@ export interface AdaptiveZoomOptions {
 /**
  * Adaptive zoom: pixels per beat around the playhead. Short chords near the
  * playhead (fast changes) zoom in until each gets `minChordPx`, at most
- * `maxFactor` × base; with slow changes it stays at the base zoom. Fast
+ * `maxFactor` × base; with slow changes it zooms out (down to `minFactor` ×
+ * base) as far as every nearby chord still gets `minChordPx`. Fast
  * passages close to each other (`holdGapBeats`) are joined, so the zoom stays
  * in between them. The result changes continuously with the position (each
  * passage's influence fades in and out over `rampBeats`), so no smoothing
@@ -559,8 +631,9 @@ export function adaptiveChordPixelsPerBeat(
   basePixelsPerBeat: number,
   options: AdaptiveZoomOptions = {},
 ): number {
-  const minChordPx = options.minChordPx ?? 64;
+  const minChordPx = options.minChordPx ?? 72;
   const maxFactor = options.maxFactor ?? 3;
+  const floor = basePixelsPerBeat * Math.min(1, options.minFactor ?? 0.5);
   const ahead = options.lookAheadBeats ?? 8;
   const behind = options.lookBehindBeats ?? 1;
   const ramp = Math.max(EPSILON, options.rampBeats ?? 8);
@@ -587,16 +660,25 @@ export function adaptiveChordPixelsPerBeat(
     }
   }
 
+  // Slow chords: each one still needs `minChordPx` — zoom out only that far
+  const slow = strip.items
+    .filter((item): item is Extract<ChordStripItem, { kind: 'chord' }> => item.kind === 'chord')
+    .map((item) => {
+      const length = item.endBeat - item.startBeat;
+      return { start: item.startBeat, end: item.endBeat, need: length > EPSILON ? minChordPx / length : 0 };
+    })
+    .filter((chord) => chord.need > floor + EPSILON && chord.need <= basePixelsPerBeat + EPSILON);
+
   const windowStart = stripBeat - behind;
   const windowEnd = stripBeat + ahead;
-  let result = basePixelsPerBeat;
-  for (const passage of passages) {
-    if (passage.need <= result) continue;
-    // Distance of the passage from the window (0 = overlaps it)
-    const distance = Math.max(0, windowStart - passage.end, passage.start - windowEnd);
+  let result = floor;
+  for (const region of [...passages, ...slow]) {
+    if (region.need <= result) continue;
+    // Distance of the region from the window (0 = overlaps it)
+    const distance = Math.max(0, windowStart - region.end, region.start - windowEnd);
     if (distance >= ramp) continue;
     const weight = 1 - distance / ramp;
-    result = Math.max(result, basePixelsPerBeat + (passage.need - basePixelsPerBeat) * weight);
+    result = Math.max(result, floor + (region.need - floor) * weight);
   }
   return result;
 }

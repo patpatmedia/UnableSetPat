@@ -57,6 +57,8 @@ interface AppState {
   chordStrip: boolean;
   chordBars: number;
   chordAdaptiveZoom: boolean;
+  chordNashvilleBadge: boolean;
+  chordsOnlyNashville: boolean;
   /** Zählt hoch, wenn Akkorde neu geladen werden sollen (Akkord-Spur geändert). */
   chordsRevision: number;
   /** Setlist-Bearbeiten (Reihenfolge, Einträge) — startet immer gesperrt, nicht gespeichert. */
@@ -81,6 +83,8 @@ interface AppState {
   setChordStrip(enabled: boolean): void;
   setChordBars(bars: number): void;
   setChordAdaptiveZoom(enabled: boolean): void;
+  setChordNashvilleBadge(enabled: boolean): void;
+  setChordsOnlyNashville(enabled: boolean): void;
   bumpChordsRevision(): void;
   setSetlistEditing(editing: boolean): void;
   setPlaybackMode(mode: PlaybackMode): void;
@@ -117,6 +121,8 @@ export const useAppStore = create<AppState>((set) => ({
   chordStrip: prefs.chordStrip,
   chordBars: prefs.chordBars,
   chordAdaptiveZoom: prefs.chordAdaptiveZoom,
+  chordNashvilleBadge: prefs.chordNashvilleBadge,
+  chordsOnlyNashville: prefs.chordsOnlyNashville,
   chordsRevision: 0,
   setlistEditing: false,
   playbackMode: 'live',
@@ -223,6 +229,14 @@ export const useAppStore = create<AppState>((set) => ({
   },
   setChordAdaptiveZoom: (chordAdaptiveZoom) => {
     set({ chordAdaptiveZoom });
+    persistPrefs();
+  },
+  setChordNashvilleBadge: (chordNashvilleBadge) => {
+    set({ chordNashvilleBadge });
+    persistPrefs();
+  },
+  setChordsOnlyNashville: (chordsOnlyNashville) => {
+    set({ chordsOnlyNashville });
     persistPrefs();
   },
   bumpChordsRevision: () => set((state) => ({ chordsRevision: state.chordsRevision + 1 })),
@@ -341,6 +355,8 @@ function persistPrefs(): void {
     chordStrip,
     chordBars,
     chordAdaptiveZoom,
+    chordNashvilleBadge,
+    chordsOnlyNashville,
   } = useAppStore.getState();
   savePrefs({
     view,
@@ -352,5 +368,7 @@ function persistPrefs(): void {
     chordStrip,
     chordBars,
     chordAdaptiveZoom,
+    chordNashvilleBadge,
+    chordsOnlyNashville,
   });
 }

@@ -223,7 +223,7 @@ export function PerformanceView() {
     <div className="flex min-w-0 flex-col gap-4">
       {rehearsal ? <RehearsalBar mode={mode} /> : null}
       {/* Laufender Loop ganz oben – „Loop beenden" ist so immer ohne Scrollen erreichbar */}
-      <LoopBanner />
+      <LoopBanner gap={16} />
       <section
         className="rounded-2xl border border-stage-border bg-stage-surface p-4 sm:px-6 sm:pt-5 sm:pb-4"
         style={display?.color ? { borderColor: display.color } : undefined}
