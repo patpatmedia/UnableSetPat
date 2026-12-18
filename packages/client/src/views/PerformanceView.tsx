@@ -225,7 +225,7 @@ export function PerformanceView() {
       {/* Laufender Loop ganz oben – „Loop beenden" ist so immer ohne Scrollen erreichbar */}
       <LoopBanner />
       <section
-        className="rounded-2xl border border-stage-border bg-stage-surface p-4 sm:p-6"
+        className="rounded-2xl border border-stage-border bg-stage-surface p-4 sm:px-6 sm:pt-5 sm:pb-4"
         style={display?.color ? { borderColor: display.color } : undefined}
       >
         <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -399,7 +399,7 @@ export function PerformanceView() {
           </div>
         ) : null}
 
-        <div className="mt-5 grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
           <Stat label="Rest im Song" value={formatBeatsAsDuration(songRemaining, transport.bpm)} />
           <Stat label="Rest im Set" value={formatBeatsAsDuration(remainingBeats, transport.bpm)} />
           <Stat
@@ -435,11 +435,12 @@ function RehearsalBar({ mode }: { mode: PlaybackMode }) {
   );
 }
 
+/** Kennzahl kompakt in einer Zeile: Beschriftung links, Wert rechts (spart Höhe). */
 function Stat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div className="rounded-xl border border-stage-border bg-stage-surface-2 px-3 py-2">
-      <p className="text-[11px] uppercase tracking-wider text-stage-muted">{label}</p>
-      <p className={`truncate text-xl font-bold tabular-nums ${accent ? 'text-stage-ok' : ''}`}>
+    <div className="flex min-w-0 items-baseline justify-between gap-2 rounded-lg border border-stage-border bg-stage-surface-2 px-3 py-1">
+      <p className="shrink-0 text-[10px] uppercase tracking-wider text-stage-muted">{label}</p>
+      <p className={`min-w-0 truncate text-lg font-bold tabular-nums ${accent ? 'text-stage-ok' : ''}`} title={value}>
         {value}
       </p>
     </div>
