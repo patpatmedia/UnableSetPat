@@ -38,9 +38,9 @@ export default function App() {
     <div
       // Alle Tabs in voller Browserbreite — Kopf und Tab-Leiste bleiben so an
       // derselben Stelle (Sheets zusätzlich mit weniger Rand oben/unten)
-      className={`flex min-h-dvh flex-col gap-4 p-3 sm:p-6 ${view === 'sheets' ? 'sm:py-3' : ''}`}
+      className={`flex min-h-dvh flex-col gap-3 p-3 sm:px-5 sm:py-4 ${view === 'sheets' ? 'sm:py-3' : ''}`}
     >
-      <header className="flex flex-wrap items-center gap-3">
+      <header className="flex flex-wrap items-center gap-2 sm:gap-3">
         <h1 className="text-xl font-black tracking-tight sm:text-2xl">UnableSet</h1>
         <div className="flex flex-wrap gap-2">
           <StatusBadge
@@ -55,12 +55,30 @@ export default function App() {
           />
         </div>
         <RehearsalModeSwitch />
+        {/* Tabs: ab lg in derselben Zeile wie der Kopf (spart Höhe), sonst eigene Zeile */}
+        <nav className="order-last flex basis-full gap-1 overflow-x-auto rounded-xl border border-stage-border bg-stage-surface p-1 lg:order-none lg:min-w-0 lg:flex-1 lg:basis-auto">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              data-testid={`tab-${tab.id}`}
+              onClick={() => setView(tab.id)}
+              className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors lg:min-h-9 ${
+                view === tab.id
+                  ? 'bg-stage-accent/15 text-stage-accent'
+                  : 'text-stage-muted hover:bg-stage-surface-2'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
         <button
           type="button"
           data-testid="lock-toggle"
           onClick={() => setLocked(!locked)}
           title={locked ? 'Ansicht entsperren' : 'Ansicht sperren (gegen versehentliche Bedienung)'}
-          className={`ml-auto flex h-11 w-11 items-center justify-center rounded-full border text-lg ${
+          className={`ml-auto flex h-11 w-11 shrink-0 items-center lg:h-10 lg:w-10 justify-center rounded-full border text-lg ${
             locked
               ? 'border-stage-warn bg-stage-warn/15 text-stage-warn'
               : 'border-stage-border bg-stage-surface-2 text-stage-muted'
@@ -81,23 +99,6 @@ export default function App() {
         </div>
       )}
 
-      <nav className="flex gap-1 overflow-x-auto rounded-xl border border-stage-border bg-stage-surface p-1">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            data-testid={`tab-${tab.id}`}
-            onClick={() => setView(tab.id)}
-            className={`min-h-12 flex-1 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-colors ${
-              view === tab.id
-                ? 'bg-stage-accent/15 text-stage-accent'
-                : 'text-stage-muted hover:bg-stage-surface-2'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </nav>
 
       <main className="flex-1">
         {view === 'performance' ? <PerformanceView /> : null}
