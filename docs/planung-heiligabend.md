@@ -241,7 +241,7 @@ Tests: shared 90, bridge 47, server 65, alle grün; Typecheck und Lint sauber.
 - [ ] Start: `--data-dir` auf `…/AC_Heilig Abend 2026 Project/UnableSet`,
       `--sheets-dir ~/Downloads/SHEETS`, dann im Setlist-Editor CSV
       importieren.
-- [ ] **To-do (18.12.2026): Guide-Spuren CUES / CUES-Loop.** Im Set liegen die
+- [x] **Umgesetzt (18.12.2026): Guide-Spuren CUES / CUES-Loop.** Der Host schaltet `+GUIDE`, `+LOOPGUIDE`/`+GUIDELOOP` und `+JUMPGUIDE` wie unten beschrieben (`packages/server/src/guideTracks.ts`). Am Set noch prüfen. Im Set liegen die
       Spuren `CUES +GUIDE` (Index 13) und `CUES +GUIDELOOP` (Index 14). Heute
       laufen beide gleichzeitig, weil UnableSet die Guide-Flags nicht kennt.
       So macht es AbleSet laut Doku (ableset.com/docs/guide-tracks):

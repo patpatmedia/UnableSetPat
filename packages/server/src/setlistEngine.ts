@@ -188,6 +188,11 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
    * Nächster spielbarer Eintrag nach `entryId` in Setlist-Reihenfolge —
    * Programmpunkte dazwischen werden übersprungen. Unbekannt → erster Song.
    */
+  /** Song, der nach dem aktuellen Eintrag als Nächstes kommt (Setlist-Reihenfolge). */
+  nextSongId(): SongId | undefined {
+    return this.nextEntryAfter(this.currentOrPositionEntryId())?.songId;
+  }
+
   private nextEntryAfter(entryId: string | undefined): SongSetlistEntry | undefined {
     const entries = this.setlist.entries;
     const index = entryId ? entries.findIndex((entry) => entry.entryId === entryId) : -1;

@@ -95,6 +95,17 @@ describe('HostApp (WebSocket-Roundtrip)', () => {
     return { port, bridge };
   }
 
+  it('Guide-Spuren: +GUIDELOOP ist ohne Loop stumm, +GUIDE bleibt hörbar', async () => {
+    const { bridge } = await setup();
+    bridge.tracks = [
+      { index: 13, name: 'CUES +GUIDE', volume: 0.8, mute: false, solo: false },
+      { index: 14, name: 'CUES +GUIDELOOP', volume: 0.8, mute: false, solo: false },
+    ];
+    await bridge.refreshTracks();
+    expect(bridge.actions).toContain('mute:14:true');
+    expect(bridge.actions).not.toContain('mute:13:true');
+  });
+
   it('liefert direkt nach Connect einen vollen Snapshot', async () => {
     const { port } = await setup();
     const client = await connectClient(port);

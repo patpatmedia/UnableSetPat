@@ -26,6 +26,13 @@ const SECTION_CLIPS: [string, string][] = [
 ];
 
 /** Kopieren auch ohne sicheren Kontext (http://<LAN-IP> hat keine Clipboard-API). */
+const TRACKS: [string, string][] = [
+  ['Chords', 'Akkord-Spur: Clip-Name = Akkord, Clip-Start = Wechsel (gilt vor den Akkord-Dateien)'],
+  ['CUES +GUIDE', 'Guide-Spur: hörbar, stumm während eines Loops oder eines gecueten Sprungs'],
+  ['CUES +LOOPGUIDE', 'nur hörbar, solange geloopt wird (auch +GUIDELOOP)'],
+  ['CUES +JUMPGUIDE', 'nur hörbar, solange ein Sprung gecuet ist'],
+];
+
 async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard && window.isSecureContext) {
@@ -142,6 +149,15 @@ export function NamingHelpDialog({ onClose }: { onClose: () => void }) {
             gewinnt der Locator.
           </p>
           <RuleTable rows={SECTION_CLIPS} />
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-stage-muted">Spurnamen</h3>
+          <p className="text-sm text-stage-muted">
+            Guide-Flags wie in AbleSet (Groß-/Kleinschreibung zählt). Geschaltet wird nur beim Wechsel – eine
+            Hand-Einstellung im Mixer bleibt bis dahin stehen.
+          </p>
+          <RuleTable rows={TRACKS} />
         </section>
 
         <section className="space-y-2">

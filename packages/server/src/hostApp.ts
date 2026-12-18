@@ -25,6 +25,7 @@ import {
   type ServerMessage,
   type Setlist,
   type Song,
+  type TrackInfo,
 } from '@unableset/shared';
 import { buildSongsFromCuePoints, type AbletonBridge } from '@unableset/bridge';
 import { HostStore } from './hostStore.js';
@@ -38,6 +39,7 @@ import { readJsonWithBackup } from './util/atomicWrite.js';
 import { AblesetCompatServer } from './ablesetCompat.js';
 import { createSheetLibrary } from './sheets.js';
 import { CHORDS_SUBDIR, scanChordCharts } from './chords.js';
+import { GuideTrackController, guideSituation } from './guideTracks.js';
 import { ablaufSearchDirs, findAblaufCsvFiles, syncAblaufSetlists, writeAblaufCsv } from './ablaufImport.js';
 import { watch, type FSWatcher } from 'node:fs';
 
@@ -164,8 +166,27 @@ export function createHostApp(options: HostAppOptions): HostApp {
     }, 500);
   };
 
+  // --- Guide-Spuren (+GUIDE/+LOOPGUIDE/+JUMPGUIDE) ------------------------------
+  let lastTracks: TrackInfo[] = [];
+  const guides = new GuideTrackController((trackIndex, mute) => bridge.setTrackMute(trackIndex, mute));
+  const updateGuides = () => {
+    if (lastTracks.length === 0) return;
+    const situation = guideSituation(
+      engine.getState(),
+      store.getSongs(),
+      bridge.getTransport().positionBeats,
+      engine.nextSongId(),
+    );
+    for (const { name, mute } of guides.update(lastTracks, situation)) {
+      log(`Guide-Spur „${name}" ${mute ? 'stumm' : 'hörbar'}`);
+    }
+  };
+
   // --- Engine → Store ---------------------------------------------------------
-  engine.on('changed', (state) => store.setEngineState(state));
+  engine.on('changed', (state) => {
+    store.setEngineState(state);
+    updateGuides();
+  });
 
   // --- Bridge → Store/Engine --------------------------------------------------
   let songLengthBeats: number | undefined;
@@ -211,6 +232,8 @@ export function createHostApp(options: HostAppOptions): HostApp {
     // deshalb den frischen Zustand anwenden statt des Event-Snapshots, sonst
     // blitzt in der UI kurz die alte Position auf (Playhead-Zittern).
     store.applyBridgeTransport(bridge.getTransport());
+    // Sprung-Zustand hängt an der aktuellen Section (nächste Section = kein Sprung)
+    updateGuides();
   });
   bridge.on('cuePoints', (cuePoints) => {
     lastCuePoints = cuePoints;
@@ -233,7 +256,11 @@ export function createHostApp(options: HostAppOptions): HostApp {
       if (lastCuePoints.length > 0) rebuildSongs();
     }
   });
-  bridge.on('tracks', (tracks) => store.setTracks(tracks));
+  bridge.on('tracks', (tracks) => {
+    lastTracks = tracks;
+    store.setTracks(tracks);
+    updateGuides();
+  });
   bridge.on('mirrors', (mirrors) => store.setMirrors(mirrors));
   bridge.on('bridgeError', (error) => log(`Bridge-Fehler (ignoriert): ${error.message}`));
 
@@ -823,6 +850,8 @@ export function createHostApp(options: HostAppOptions): HostApp {
       }
       log(`Akkorde → Ableton: ${plan.clips.length} Clips für ${plan.songs.length} Songs`);
       const result = await bridge.writeChordClips(plan.clips);
+      // Neue Spur verschiebt die Indizes (Mixer, Guide-Spuren)
+      if (result.trackCreated) bridge.refreshTracks().catch(() => undefined);
       if (result.error) log(`Akkorde → Ableton: ${result.error}`);
       res.json({ ...result, songs: plan.songs });
     } catch (error) {
