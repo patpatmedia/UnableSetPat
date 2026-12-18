@@ -77,6 +77,11 @@ export function isChordsTrackName(name: string): boolean {
   return lower.startsWith('chords') || lower.startsWith('akkorde') || /(^|\s)\+CHORDS\b/i.test(name);
 }
 
+/** Wo die Akkord-Spur angelegt wird: direkt unter „Sections", sonst ganz hinten (-1). */
+export function chordsTrackInsertIndex(sectionsTrackIndex: number): number {
+  return sectionsTrackIndex >= 0 ? sectionsTrackIndex + 1 : -1;
+}
+
 export function isSectionsTrackName(name: string): boolean {
   return name.trim().toLowerCase() === 'sections' || /(^|\s)\+SECTIONS\b/i.test(name);
 }
@@ -285,11 +290,13 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
     let names = await this.request(OSC_ADDR.song.getTrackNames);
     let trackIndex = names.findIndex((name) => typeof name === 'string' && isChordsTrackName(name));
     if (trackIndex < 0) {
-      // Neue MIDI-Spur ganz hinten, dann benennen
-      this.send(OSC_ADDR.song.createMidiTrack, [-1]);
+      // Neue MIDI-Spur direkt unter „Sections" (ohne Sections-Spur ganz hinten)
+      const sectionsIndex = names.findIndex((name) => typeof name === 'string' && isSectionsTrackName(name));
+      const insertAt = chordsTrackInsertIndex(sectionsIndex);
+      this.send(OSC_ADDR.song.createMidiTrack, [insertAt]);
       await new Promise((resolve) => setTimeout(resolve, 500));
       names = await this.request(OSC_ADDR.song.getTrackNames);
-      trackIndex = names.length - 1;
+      trackIndex = insertAt >= 0 ? insertAt : names.length - 1;
       this.send(OSC_ADDR.track.setName, [trackIndex, 'Chords']);
       result.trackCreated = true;
     }

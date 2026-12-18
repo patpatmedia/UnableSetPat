@@ -6,7 +6,7 @@
 
 import { createSocket } from 'node:dgram';
 import { afterEach, describe, expect, it } from 'vitest';
-import { OscAbletonBridge } from './OscAbletonBridge.js';
+import { OscAbletonBridge, chordsTrackInsertIndex, isChordsTrackName } from './OscAbletonBridge.js';
 import { AbletonOscSimulator } from './AbletonOscSimulator.js';
 import type { CuePoint, BridgeStatus, TrackInfo } from '@unableset/shared';
 
@@ -346,5 +346,19 @@ describe('OscAbletonBridge (Integration, UDP localhost)', () => {
         }
       }, 20);
     });
+  });
+});
+
+describe('Akkord-Spur', () => {
+  it('erkennt die Spur am Namen', () => {
+    expect(isChordsTrackName('Chords')).toBe(true);
+    expect(isChordsTrackName('Akkorde Patrick')).toBe(true);
+    expect(isChordsTrackName('Keys +CHORDS')).toBe(true);
+    expect(isChordsTrackName('39-EG Chords L Track')).toBe(false);
+  });
+
+  it('wird direkt unter „Sections" angelegt, ohne Sections-Spur ganz hinten', () => {
+    expect(chordsTrackInsertIndex(9)).toBe(10);
+    expect(chordsTrackInsertIndex(-1)).toBe(-1);
   });
 });
