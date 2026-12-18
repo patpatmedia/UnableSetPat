@@ -537,14 +537,21 @@ export interface AdaptiveZoomOptions {
   lookBehindBeats?: number;
   /** Beyond the window the influence fades out linearly over this many beats. */
   rampBeats?: number;
+  /**
+   * Fast passages at most this many beats apart count as one: the zoom stays
+   * in across the gap instead of zooming out and straight back in.
+   */
+  holdGapBeats?: number;
 }
 
 /**
  * Adaptive zoom: pixels per beat around the playhead. Short chords near the
  * playhead (fast changes) zoom in until each gets `minChordPx`, at most
- * `maxFactor` × base; with slow changes it stays at the base zoom. The result
- * changes continuously with the position (each chord's influence fades in and
- * out over `rampBeats`), so no smoothing state is needed and zooming never jumps.
+ * `maxFactor` × base; with slow changes it stays at the base zoom. Fast
+ * passages close to each other (`holdGapBeats`) are joined, so the zoom stays
+ * in between them. The result changes continuously with the position (each
+ * passage's influence fades in and out over `rampBeats`), so no smoothing
+ * state is needed and zooming never jumps.
  */
 export function adaptiveChordPixelsPerBeat(
   strip: ChordStrip,
@@ -557,21 +564,39 @@ export function adaptiveChordPixelsPerBeat(
   const ahead = options.lookAheadBeats ?? 8;
   const behind = options.lookBehindBeats ?? 1;
   const ramp = Math.max(EPSILON, options.rampBeats ?? 8);
+  const holdGap = options.holdGapBeats ?? 16;
+  const max = basePixelsPerBeat * maxFactor;
+
+  // Fast passages: chords that need more than the base zoom, joined across short gaps
+  const passages: { start: number; end: number; need: number }[] = [];
+  const dense = strip.items
+    .filter((item): item is Extract<ChordStripItem, { kind: 'chord' }> => item.kind === 'chord')
+    .map((item) => {
+      const length = item.endBeat - item.startBeat;
+      return { start: item.startBeat, end: item.endBeat, need: length > EPSILON ? Math.min(max, minChordPx / length) : 0 };
+    })
+    .filter((chord) => chord.need > basePixelsPerBeat + EPSILON)
+    .sort((a, b) => a.start - b.start);
+  for (const chord of dense) {
+    const last = passages[passages.length - 1];
+    if (last && chord.start - last.end <= holdGap + EPSILON) {
+      last.end = Math.max(last.end, chord.end);
+      last.need = Math.max(last.need, chord.need);
+    } else {
+      passages.push({ ...chord });
+    }
+  }
+
   const windowStart = stripBeat - behind;
   const windowEnd = stripBeat + ahead;
-  const max = basePixelsPerBeat * maxFactor;
   let result = basePixelsPerBeat;
-  for (const item of strip.items) {
-    if (item.kind !== 'chord') continue;
-    const length = item.endBeat - item.startBeat;
-    if (length <= EPSILON) continue;
-    const need = Math.min(max, minChordPx / length);
-    if (need <= result) continue;
-    // Distance of the chord from the window (0 = overlaps it)
-    const distance = Math.max(0, windowStart - item.endBeat, item.startBeat - windowEnd);
+  for (const passage of passages) {
+    if (passage.need <= result) continue;
+    // Distance of the passage from the window (0 = overlaps it)
+    const distance = Math.max(0, windowStart - passage.end, passage.start - windowEnd);
     if (distance >= ramp) continue;
     const weight = 1 - distance / ramp;
-    result = Math.max(result, basePixelsPerBeat + (need - basePixelsPerBeat) * weight);
+    result = Math.max(result, basePixelsPerBeat + (passage.need - basePixelsPerBeat) * weight);
   }
   return result;
 }

@@ -382,6 +382,29 @@ describe('Akkord-Laufband: Zoom', () => {
     }
     expect(adaptiveChordPixelsPerBeat(strip, 50, 20)).toBe(20);
   });
+
+  // Zwei schnelle Passagen mit ruhiger Lücke dazwischen
+  const fast = (prefix: string, from: number) =>
+    Array.from({ length: 8 }, (_, i) => chord(`${prefix}${i}`, from + i * 0.5, from + 0.5 + i * 0.5));
+  const twoPassages = (gap: number) => ({
+    songEndBeat: 200,
+    items: [chord('a', 0, 32), ...fast('x', 32), chord('g', 36, 36 + gap), ...fast('y', 36 + gap), chord('z', 40 + gap, 200)],
+  });
+
+  it('bleibt drin, wenn gleich die nächste schnelle Stelle kommt (Lücke bis 4 Takte)', () => {
+    const close = twoPassages(12);
+    for (let beat = 34; beat <= 50; beat += 0.5) {
+      expect(adaptiveChordPixelsPerBeat(close, beat, 20)).toBe(60);
+    }
+  });
+
+  it('zoomt bei langer ruhiger Lücke dazwischen wieder raus', () => {
+    const far = twoPassages(40);
+    expect(adaptiveChordPixelsPerBeat(far, 34, 20)).toBe(60);
+    expect(adaptiveChordPixelsPerBeat(far, 56, 20)).toBe(20);
+    expect(adaptiveChordPixelsPerBeat(far, 77, 20)).toBe(60);
+    expect(adaptiveChordPixelsPerBeat(far, 56, 20, { holdGapBeats: 64 })).toBe(60);
+  });
 });
 
 describe('Akkord-Spur in Ableton', () => {
