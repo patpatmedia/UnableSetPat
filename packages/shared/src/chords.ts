@@ -405,9 +405,9 @@ export interface ChordStrip {
 }
 
 export interface ChordStripInput {
-  current: { song: Pick<Song, 'id' | 'startBeat' | 'lengthBeats' | 'sections'>; chart?: ChordChart | undefined };
+  current: { song: Pick<Song, 'id' | 'startBeat' | 'lengthBeats' | 'sections' | 'musicalKey'>; chart?: ChordChart | undefined };
   /** Only pass when `continuesIntoNextSong` is true. */
-  next?: { song: Pick<Song, 'id' | 'title' | 'startBeat' | 'sections'>; chart?: ChordChart | undefined };
+  next?: { song: Pick<Song, 'id' | 'title' | 'startBeat' | 'sections' | 'musicalKey'>; chart?: ChordChart | undefined };
 }
 
 /**
