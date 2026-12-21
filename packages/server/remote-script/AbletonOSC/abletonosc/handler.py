@@ -41,7 +41,9 @@ class AbletonOSCHandler(Component):
             # to a particular object (e.g. track.fold_state for a non-group track)
             #--------------------------------------------------------------------------------
             value = None
-        self.logger.info("Getting property for %s: %s = %s" % (self.class_identifier, prop, value))
+        # UnableSet: debug statt info – die Position wird 10x pro Sekunde abgefragt, und
+        # jede Info-Zeile schreibt in Lives Haupt-Thread auf die Platte.
+        self.logger.debug("Getting property for %s: %s = %s" % (self.class_identifier, prop, value))
         return (value, *params)
 
     def _start_listen(self, target, prop, params: Optional[Tuple] = (), getter = None) -> None:

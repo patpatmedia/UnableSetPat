@@ -265,7 +265,7 @@ class TrackHandler(AbletonOSCHandler):
 
     def _get_mixer_property(self, target, prop, params: Optional[Tuple] = ()) -> Tuple[Any]:
         parameter_object = getattr(target.mixer_device, prop)
-        self.logger.info("Getting property for %s: %s = %s" % (self.class_identifier, prop, parameter_object.value))
+        self.logger.debug("Getting property for %s: %s = %s" % (self.class_identifier, prop, parameter_object.value))
         return parameter_object.value,
 
     def _start_mixer_listen(self, target, prop, params: Optional[Tuple] = ()) -> None:

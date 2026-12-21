@@ -15,7 +15,9 @@ class Manager(ControlSurface):
     def __init__(self, c_instance):
         ControlSurface.__init__(self, c_instance)
 
-        self.log_level = "info"
+        # UnableSet: nur Warnungen/Fehler in die eigene Logdatei (liegt oft in OneDrive/iCloud).
+        # Zur Fehlersuche per OSC umschaltbar: /live/api/set/log_level info
+        self.log_level = "warning"
 
         self.handlers = []
         self.midi_mappings = {}
@@ -65,6 +67,7 @@ class Manager(ControlSurface):
 
     def stop_logging(self):
         logger.removeHandler(self.log_file_handler)
+        self.log_file_handler.close()
         logger.removeHandler(self.live_osc_error_handler)
 
     def init_api(self):
