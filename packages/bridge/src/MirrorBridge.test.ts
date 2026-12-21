@@ -86,12 +86,16 @@ describe('MirrorBridge (M6, zwei Simulatoren via UDP)', () => {
   }
 
   it('spiegelt Play/Stop und Position an das Backup-Rig', async () => {
-    const { main, backup, bridge } = await setup();
+    // Ohne Drift-Korrektur: die Position muss allein über das Spiegeln ankommen
+    const { main, backup, bridge } = await setup({ correctDrift: false });
 
-    bridge.setSongPosition(64);
+    // Wie der Host: Live setzt an der Stoppstelle fort und ignoriert eine im
+    // Stopp gesetzte Position — deshalb erst starten, dann springen.
     bridge.play();
     await waitFor(() => main.isPlaying && backup.isPlaying);
-    expect(backup.positionBeats).toBeGreaterThanOrEqual(64);
+    bridge.setSongPosition(64);
+    await waitFor(() => main.positionBeats >= 64 && backup.positionBeats >= 64);
+    expect(bridge.getMirrorStatus()[0]?.corrections).toBe(0);
 
     bridge.stop();
     await waitFor(() => !main.isPlaying && !backup.isPlaying);

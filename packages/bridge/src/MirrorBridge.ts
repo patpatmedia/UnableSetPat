@@ -274,8 +274,9 @@ export class MirrorBridge extends EventEmitter<AbletonBridgeEvents> implements A
 
   play(): void {
     this.primary.play();
-    // Wie OscAbletonBridge.play(): continue_playing statt start_playing,
-    // damit auch die Spiegel-Rigs an der Playhead-Position starten.
+    // Wie OscAbletonBridge.play(): continue_playing setzt an der Stoppstelle
+    // fort. Den Sprung ans Ziel schickt der Host nach dem Anlaufen
+    // (setSongPosition) an alle Rigs.
     this.broadcast(OSC_ADDR.song.continuePlaying);
   }
 
