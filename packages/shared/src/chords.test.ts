@@ -10,7 +10,7 @@ import {
   currentChordItemKey,
   isChordFileName,
   isValidChordSymbol,
-  loopChordStrip,
+  markLoopInStrip,
   parseChordChart,
   stripBeatAt,
   visibleChordStripItems,
@@ -347,35 +347,19 @@ describe('layout', () => {
   });
 });
 
-describe('loopChordStrip', () => {
+describe('markLoopInStrip', () => {
   const strip = buildChordStrip({ current: { song: songA, chart: chartA } });
-  const loop = { startBeat: 8, endBeat: 24, repeatAfter: true, repeatBefore: true, mark: true };
-  const viewport: ChordStripViewport = { width: 640, pixelsPerBeat: 10, playheadFraction: 0.25, overscan: 320 };
-  /** Was an einer Position zu sehen ist, relativ zum Playhead. */
-  const picture = (looped: ReturnType<typeof loopChordStrip>, beat: number) =>
-    visibleChordStripItems(looped, beat, viewport).map(({ item, x, width }) => [
-      item.kind,
-      item.kind === 'chord' ? item.chord : item.kind === 'section' ? item.name : '',
-      x - beat * viewport.pixelsPerBeat,
-      width,
-    ]);
 
-  it('zeigt am Ende eines Durchlaufs dasselbe Bild wie am Anfang des nächsten', () => {
-    const looped = loopChordStrip(strip, loop);
-    expect(picture(looped, 24)).toEqual(picture(looped, 8));
-    expect(new Set(looped.items.map((item) => item.key)).size).toBe(looped.items.length);
-  });
-
-  it('beim ersten Durchlauf steht links noch die vorige Section', () => {
-    const names = (items: typeof strip.items) =>
-      items.flatMap((item) => (item.kind === 'section' && item.startBeat < 24 ? [item.name] : []));
-    expect(names(loopChordStrip(strip, { ...loop, repeatBefore: false }).items)).toEqual(names(strip.items));
-  });
-
-  it('ohne Wiederholung bleibt alles stehen, nur der Loop ist markiert', () => {
-    const looped = loopChordStrip(strip, { ...loop, repeatAfter: false, repeatBefore: false });
+  it('markiert die Section, dahinter bleibt die echte nächste stehen', () => {
+    const looped = markLoopInStrip(strip, 8, 24);
     expect(looped.items.filter((item) => item.kind !== 'loop')).toEqual(strip.items);
     expect(looped.items.filter((item) => item.kind === 'loop')).toMatchObject([{ startBeat: 8, endBeat: 24 }]);
+  });
+
+  it('ohne Akkorde oder Länge keine Markierung', () => {
+    const empty = buildChordStrip({ current: { song: songA } });
+    expect(markLoopInStrip(empty, 8, 24)).toBe(empty);
+    expect(markLoopInStrip(strip, 8, 8)).toBe(strip);
   });
 });
 

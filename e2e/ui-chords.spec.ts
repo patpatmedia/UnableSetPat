@@ -290,57 +290,58 @@ test('Offenes Gerät lädt nach einem Host-Update von selbst die neue Oberfläch
 });
 });
 
-test('Laufband im Loop: grün markiert, Rücksprung ohne Ruckeln, Knopf startet und beendet', async ({ page }) => {
+test('Laufband im Loop: Section grün mit „Loop“, danach die echte nächste', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('tab-performance').click();
-  const toggle = page.getByTestId('chord-strip-loop-toggle');
+  const badge = page.getByTestId('chord-strip-loop-label');
+  const setLoop = (enabled: boolean) =>
+    page.evaluate(async (on) => {
+      const state = await (await fetch('/api/state')).json();
+      const song = state.songs[0];
+      const socket = new WebSocket(`ws://${location.host}/ws`);
+      await new Promise((resolve) => (socket.onopen = resolve));
+      socket.send(JSON.stringify({ type: 'loopSection', songId: song.id, sectionId: song.sections[0].id, enabled: on }));
+      setTimeout(() => socket.close(), 500);
+    }, enabled);
   const loops = page.getByTestId('chord-strip-loop');
   const strip = page.getByTestId('chord-strip-viewport');
   await expect(loops).toHaveCount(0);
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(badge).toHaveCount(0);
+  await setLoop(true);
+  await expect(badge).toBeVisible();
   await expect(loops).toHaveCount(1);
   await page.getByTestId('btn-play').click();
-  // Nach dem Intro kommt wieder das Intro, nicht Verse 1
-  await expect.poll(() => loops.count()).toBeGreaterThan(1);
-  await expect(strip).not.toContainText('Verse 1');
+  // Hinter dem Intro steht weiter Verse 1, das Intro gibt es nur einmal
+  await expect(strip).toContainText('Verse 1');
 
-  // Bild relativ zum Playhead über den Rücksprung (Intro = 16 Beats, knapp 8 s) hinweg:
-  // Der nächste Akkordkasten darf pro Frame nur ein kleines Stück wandern
-  const jumps = await page.evaluate(
+  // Über den Rücksprung hinweg (Intro = 16 Beats, knapp 8 s) bleibt die Linie im grünen Bereich
+  const seen = await page.evaluate(
     () =>
-      new Promise<{ maxStep: number; frames: number }>((resolve) => {
+      new Promise<{ outside: number; jumpsBack: number; loops: number }>((resolve) => {
         const viewport = document.querySelector('[data-testid="chord-strip-viewport"]')!;
-        const spacing = () => {
-          const lefts = [...viewport.querySelectorAll('[data-active]')].map((el) => el.getBoundingClientRect().left);
-          return lefts;
-        };
-        let previous = spacing();
-        let last = performance.now();
-        let maxStep = 0;
-        let frames = 0;
-        const end = last + 9000;
+        const line = viewport.lastElementChild!;
+        const result = { outside: 0, jumpsBack: 0, loops: 0 };
+        let previous: number | undefined;
+        const end = performance.now() + 10_000;
         const step = (now: number) => {
-          const current = spacing();
-          // Zu jedem Kasten den nächstgelegenen im Bild davor suchen
-          const moved = Math.min(...current.map((left) => Math.min(...previous.map((old) => Math.abs(old - left)))));
-          // Nur flüssige Frames werten, ein Hänger des Testrechners ist kein Sprung
-          if (now - last < 40) maxStep = Math.max(maxStep, moved);
-          frames += 1;
-          previous = current;
-          last = now;
+          const marks = viewport.querySelectorAll('[data-testid="chord-strip-loop"]');
+          result.loops = Math.max(result.loops, marks.length);
+          const mark = marks[0]?.getBoundingClientRect();
+          const x = line.getBoundingClientRect().left;
+          if (!mark || x < mark.left - 6 || x > mark.right + 6) result.outside += 1;
+          if (mark && previous !== undefined && mark.left - previous > 100) result.jumpsBack += 1;
+          previous = mark?.left;
           if (now < end) requestAnimationFrame(step);
-          else resolve({ maxStep, frames });
+          else resolve(result);
         };
         requestAnimationFrame(step);
       }),
   );
-  expect(jumps.frames).toBeGreaterThan(100);
-  expect(jumps.maxStep).toBeLessThan(12);
+  expect(seen).toEqual({ outside: 0, jumpsBack: 1, loops: 1 });
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/loop.png` });
 
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await setLoop(false);
+  await expect(badge).toHaveCount(0);
   await expect(loops).toHaveCount(0);
   await expect(strip).toContainText('Verse 1');
   await page.getByTestId('btn-stop').click();

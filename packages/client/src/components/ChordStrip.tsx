@@ -11,8 +11,8 @@
  * no React render); React renders again only when something visible changes:
  * the active chord, items entering/leaving, or the adaptive zoom.
  *
- * During a section loop the strip shows what really comes next: the section
- * again, tinted green (`loopChordStrip`), so jumping back is seamless.
+ * During a section loop the section is tinted green and labelled „Loop"; the
+ * strip stays in song order and jumps back at the end of each pass.
  *
  * Renders nothing when the current song has no chord file.
  */
@@ -27,7 +27,7 @@ import {
   nashvilleNumber,
   continuesIntoNextSong,
   currentChordItemKey,
-  loopChordStrip,
+  markLoopInStrip,
   songWithOverrides,
   stripBeatAt,
   visibleChordStripItems,
@@ -37,11 +37,9 @@ import {
   selectActiveSetlist,
   selectLoopedSection,
   selectNextSongEntry,
-  selectPlaybackMode,
   selectPlayingSong,
   useAppStore,
 } from '../store.js';
-import { send } from '../ws.js';
 import { livePosition } from '../hooks/useLivePosition.js';
 import { useChordCharts, usePrefersReducedMotion } from '../chords/useChordCharts.js';
 
@@ -131,25 +129,15 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
   }, [song, files, songs, setlists, activeSetlistId, engine]);
 
   const looped = useAppStore(selectLoopedSection);
-  // Section, in der der Loop schon zurückgesprungen ist: Links bleibt ihr Ende
-  // stehen, auch wenn der Loop dann mitten im Durchlauf endet
-  const [wrappedId, setWrappedId] = useState<string | undefined>();
-  if (!isPlaying && wrappedId !== undefined) setWrappedId(undefined);
-  const wrapped = wrappedId ? song?.sections.find((section) => section.id === wrappedId) : undefined;
-  const strip = useMemo(() => {
-    const section = song?.sections.find((candidate) => candidate.id === looped?.id) ?? wrapped;
-    if (!song || !songStrip || !section) return songStrip;
-    const active = section.id === looped?.id;
-    const startBeat = section.startBeat - song.startBeat;
-    return loopChordStrip(songStrip, {
-      startBeat,
-      endBeat: startBeat + section.lengthBeats,
-      // Im Stopp bleibt der ganze Song zum Durchblättern stehen
-      repeatAfter: active && isPlaying,
-      repeatBefore: section.id === wrapped?.id,
-      mark: active,
-    });
-  }, [song, songStrip, looped, wrapped, isPlaying]);
+  const loopStart = song && looped ? looped.startBeat - song.startBeat : undefined;
+  const loopEnd = loopStart !== undefined && looped ? loopStart + looped.lengthBeats : undefined;
+  const strip = useMemo(
+    () =>
+      songStrip && loopStart !== undefined && loopEnd !== undefined
+        ? markLoopInStrip(songStrip, loopStart, loopEnd)
+        : songStrip,
+    [songStrip, loopStart, loopEnd],
+  );
 
   const lastBeat = useMemo(
     () => (strip?.items ?? []).reduce((end, item) => Math.max(end, item.kind === 'song' ? item.startBeat : item.endBeat), 0),
@@ -208,26 +196,13 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
   // Frame-Schleife: verschieben, solange das Bild gleich bleibt, sonst neu rendern
   const band = useRef<HTMLDivElement | null>(null);
   const playhead = useRef<HTMLDivElement | null>(null);
-  const drawnBeats = useRef<number | null>(null);
   useLayoutEffect(() => {
-    if (!isPlaying || !layoutAt) {
-      drawnBeats.current = null;
-      return undefined;
-    }
+    if (!isPlaying || !layoutAt) return undefined;
     let frame = 0;
     const draw = (time?: number) => {
       const beats = livePosition(time);
-      const before = drawnBeats.current;
-      drawnBeats.current = beats;
       const now = layoutAt(beats, 0, renderedPixelsPerBeat);
-      if (looped && looped.id !== wrappedId && before !== null && before - beats > looped.lengthBeats / 2) {
-        // Erster Rücksprung im Loop
-        setWrappedId(looped.id);
-        setRenderedPosition(beats);
-      } else if (wrapped && (beats < wrapped.startBeat || beats >= wrapped.startBeat + wrapped.lengthBeats)) {
-        setWrappedId(undefined);
-        setRenderedPosition(beats);
-      } else if (now.signature !== signature) setRenderedPosition(beats);
+      if (now.signature !== signature) setRenderedPosition(beats);
       else {
         if (band.current) band.current.style.transform = `translate3d(${-now.offset}px, 0, 0)`;
         if (playhead.current) playhead.current.style.transform = `translate3d(${now.playheadX}px, 0, 0)`;
@@ -236,7 +211,7 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
     };
     draw(); // noch vor dem Zeichnen, sonst ein Bild an alter Stelle
     return () => cancelAnimationFrame(frame);
-  }, [isPlaying, layoutAt, signature, renderedPixelsPerBeat, looped, wrapped, wrappedId]);
+  }, [isPlaying, layoutAt, signature, renderedPixelsPerBeat]);
 
   // Im Stopp gilt der gerenderte Stand — auch wenn React ihn für unverändert hält,
   // weil nur die Frame-Schleife das Band bewegt hat
@@ -307,7 +282,7 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
               return (
                 <div
                   key={item.key}
-                  className="absolute inset-y-0 border-l-2 border-stage-ok/60 bg-stage-ok/10"
+                  className="absolute inset-y-0 border-l-2 border-stage-ok/60 bg-stage-ok/15"
                   style={{ left: x, width: itemWidth }}
                   data-testid="chord-strip-loop"
                 />
@@ -328,6 +303,12 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
               );
             }
             if (item.kind === 'section') {
+              const inLoop =
+                item.songIndex === 0 &&
+                loopStart !== undefined &&
+                loopEnd !== undefined &&
+                item.startBeat > loopStart - 0.01 &&
+                item.startBeat < loopEnd - 0.01;
               return (
                 <div
                   key={item.key}
@@ -335,12 +316,19 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
                   style={{ left: x, width: itemWidth }}
                 >
                   <span
-                    className={`absolute left-1 truncate font-semibold uppercase tracking-wide text-stage-muted ${
+                    className={`absolute left-1 truncate font-semibold uppercase tracking-wide ${
+                      inLoop ? 'text-stage-ok' : 'text-stage-muted'
+                    } ${
                       big ? 'text-base sm:text-xl' : 'text-[11px]'
                     } ${item.songIndex === 1 ? (big ? 'top-9' : 'top-6') : 'top-1'}`}
                     style={{ maxWidth: Math.max(0, itemWidth - 8) }}
                   >
                     {item.name}
+                    {inLoop ? (
+                      <span className="ml-1.5 rounded bg-stage-ok/25 px-1 font-bold" data-testid="chord-strip-loop-label">
+                        ↻ Loop
+                      </span>
+                    ) : null}
                   </span>
                 </div>
               );
@@ -408,33 +396,7 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
           ⟲ Zur Position
         </button>
       ) : null}
-      {/* Die reine Akkord-Ansicht (`big`) steuert Ableton bewusst nicht */}
-      {big ? null : <LoopButton />}
       </div>
     </section>
   );
 });
-
-/** Loopt die laufende Section bzw. beendet den laufenden Loop. */
-function LoopButton() {
-  const hidden = useAppStore((s) => s.locked || selectPlaybackMode(s) === 'edit');
-  const active = useAppStore((s) => s.engine.loopSectionId !== undefined);
-  const sectionId = useAppStore((s) => s.engine.loopSectionId ?? s.transport.currentSectionId);
-  const songId = useAppStore((s) => s.songs.find((song) => song.sections.some((section) => section.id === sectionId))?.id);
-  if (hidden || !songId || !sectionId) return null;
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      aria-label={active ? 'Loop beenden' : 'Aktuelle Section loopen'}
-      title={active ? 'Loop beenden' : 'Aktuelle Section loopen'}
-      onClick={() => send({ type: 'loopSection', songId, sectionId, enabled: !active })}
-      className={`rounded-lg border px-2.5 py-1 text-xs font-bold ${
-        active ? 'border-stage-ok bg-stage-ok text-stage-bg' : 'border-stage-border bg-stage-surface text-stage-muted'
-      }`}
-      data-testid="chord-strip-loop-toggle"
-    >
-      ↻ Loop
-    </button>
-  );
-}
