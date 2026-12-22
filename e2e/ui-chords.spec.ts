@@ -218,7 +218,12 @@ test('Performance-Ansicht zeigt unten die ersten Spuren aus Ableton', async ({ p
     // Fader-Stand als Füllung, ganz zu = dunkel wie bisher
     await expect(items.nth(0)).toHaveAttribute('data-level', '0.00');
     await expect(items.nth(0).locator('div')).toHaveCSS('opacity', '0');
-    await expect(items.nth(3)).toHaveAttribute('data-level', '0.50');
+    await expect(items.nth(3)).toHaveAttribute('data-level', '0.59');
+    // 0 dB (Fader-Wert 0.85) = voll, darüber rot
+    await expect(items.nth(5)).toHaveAttribute('data-level', '1.00');
+    await expect(items.nth(5)).toHaveAttribute('data-over', 'false');
+    await expect(items.nth(6)).toHaveAttribute('data-level', '1.00');
+    await expect(items.nth(6)).toHaveAttribute('data-over', 'true');
     // Alle in einer Reihe, unterhalb von Play/Stop
     const [first, last, play] = await Promise.all(
       [items.first(), items.last(), page.getByTestId('btn-play')].map((locator) => locator.boundingBox()),
@@ -242,17 +247,20 @@ test('Spuren-Leiste folgt dem Fader live, ohne Neuladen', async ({ page, context
   await page.goto('/');
   await page.getByTestId('tab-performance').click();
   const first = page.getByTestId('track-labels').getByRole('listitem').first();
-  await expect(first).toHaveAttribute('data-level', '0.85');
+  await expect(first).toHaveAttribute('data-level', '1.00');
   const mixer = await context.newPage();
   await mixer.goto('/');
   await mixer.getByTestId('tab-mixer').click();
   const fader = mixer.getByTestId('track-0').getByRole('slider');
   await fader.fill('0.3');
-  await expect(first).toHaveAttribute('data-level', '0.30');
+  await expect(first).toHaveAttribute('data-level', '0.35');
   await fader.fill('0');
   await expect(first).toHaveAttribute('data-level', '0.00');
+  await fader.fill('1');
+  await expect(first).toHaveAttribute('data-over', 'true');
   await fader.fill('0.85');
-  await expect(first).toHaveAttribute('data-level', '0.85');
+  await expect(first).toHaveAttribute('data-over', 'false');
+  await expect(first).toHaveAttribute('data-level', '1.00');
 });
 
 test('Offenes Gerät lädt nach einem Host-Update von selbst die neue Oberfläche', async ({ page }) => {
