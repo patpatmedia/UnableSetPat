@@ -1,5 +1,5 @@
 /**
- * Skalierungs-E2E: 400 Songs / 2000 Cue Points (eigener Stack auf separaten
+ * Skalierungs-E2E: 110 Songs / 550 Cue Points (eigener Stack auf separaten
  * Ports, Szenario „big"). Prüft, dass Parsing, Snapshot, Rendering und Suche
  * bei großen Sessions funktionieren, plus PWA-Grundlagen.
  */
@@ -37,8 +37,8 @@ test.afterAll(() => {
   stack?.kill('SIGTERM');
 });
 
-test('2000 Cue Points: Songs geparst, UI rendert, Suche funktioniert', async ({ page }) => {
-  // Host hat alle 400 Songs inkl. Sections geparst
+test('550 Cue Points: Songs geparst, UI rendert, Suche funktioniert', async ({ page }) => {
+  // Host hat alle 110 Songs inkl. Sections geparst
   await expect
     .poll(
       async () => {
@@ -47,11 +47,11 @@ test('2000 Cue Points: Songs geparst, UI rendert, Suche funktioniert', async ({ 
       },
       { timeout: 15_000 },
     )
-    .toBe(400);
+    .toBe(110);
 
   const state = await (await fetch(`${HTTP}/api/state`)).json();
   expect(state.songs[0].sections).toHaveLength(4);
-  expect(state.setlists[0].entries).toHaveLength(400);
+  expect(state.setlists[0].entries).toHaveLength(110);
 
   await page.goto(HTTP);
   await page.getByTestId('tab-setlist').click();
@@ -60,8 +60,8 @@ test('2000 Cue Points: Songs geparst, UI rendert, Suche funktioniert', async ({ 
 
   // Suche in der Bibliothek filtert schnell auf einen Treffer (nur im Bearbeiten-Modus)
   await page.getByTestId('setlist-edit-toggle').click();
-  await page.getByTestId('library-search').fill('Song 399');
-  await expect(page.getByTestId('song-library')).toContainText('Song 399');
+  await page.getByTestId('library-search').fill('Song 109');
+  await expect(page.getByTestId('song-library')).toContainText('Song 109');
   await expect(page.getByTestId('song-library').getByRole('listitem')).toHaveCount(1);
 });
 

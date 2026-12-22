@@ -20,7 +20,7 @@ const bridgeModule = await import(
 );
 const { AbletonOscSimulator, bigSimulatorOptions, demoSimulatorOptions } = bridgeModule;
 
-// E2E_SCENARIO=big → 400 Songs / 2000 Cue Points (Skalierungstest)
+// E2E_SCENARIO=big → 110 Songs / 550 Cue Points (Skalierungstest)
 const options =
   process.env.E2E_SCENARIO === 'big'
     ? bigSimulatorOptions(Number(OSC_PORT))

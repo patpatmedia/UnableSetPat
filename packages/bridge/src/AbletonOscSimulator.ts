@@ -413,10 +413,11 @@ export class AbletonOscSimulator {
 }
 
 /**
- * Skalierungs-Szenario: viele Songs mit Sections (Default ~2000 Cue Points)
- * für Performance-Tests der Clients.
+ * Skalierungs-Szenario: viele Songs mit Sections (Default 550 Cue Points) für
+ * Performance-Tests der Clients. AbletonOSC schickt alle Cue Points in einem
+ * UDP-Paket; macOS erlaubt höchstens 9216 Byte, also rund 580 Cue Points.
  */
-export function bigSimulatorOptions(port: number, songCount = 400): AbletonOscSimulatorOptions {
+export function bigSimulatorOptions(port: number, songCount = 110): AbletonOscSimulatorOptions {
   const cuePoints: [string, number][] = [];
   const songLengthBeats = 32;
   for (let i = 0; i < songCount; i++) {
