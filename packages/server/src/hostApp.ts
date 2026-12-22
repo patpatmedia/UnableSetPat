@@ -63,6 +63,8 @@ export interface HostAppOptions {
   checkSetup?: () => string[];
   /** Abstand, in dem die Akkord-Spur im Stopp neu gelesen wird (0 = aus, Standard 4 s). */
   chordsPollMs?: number;
+  /** Abstand der Lebenszeichen-Prüfung für WS-Clients (Standard 10 s). */
+  clientCheckMs?: number;
   log?: (message: string) => void;
 }
 
@@ -947,7 +949,19 @@ export function createHostApp(options: HostAppOptions): HostApp {
   };
   store.on('broadcast', broadcast);
 
+  // Still verschwundene Geräte (WLAN weg, iPad im Standby) trennen, sonst sammeln
+  // sich für sie Nachrichten im Speicher. Browser beantworten den Ping selbst.
+  const answered = new WeakSet<WebSocket>();
+  const clientCheck = setInterval(() => {
+    for (const client of wss.clients) {
+      if (!answered.delete(client)) client.terminate();
+      else client.ping();
+    }
+  }, options.clientCheckMs ?? 10_000);
+
   wss.on('connection', (socket) => {
+    answered.add(socket);
+    socket.on('pong', () => answered.add(socket));
     // Voller Snapshot bei jedem (Re)Connect — Grundprinzip des Protokolls
     socket.send(serializeMessage({ type: 'snapshot', state: store.getSnapshot() }));
 
@@ -996,6 +1010,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
     close: async () => {
       if (chordsTimer) clearInterval(chordsTimer);
       if (volumeTimer) clearTimeout(volumeTimer);
+      clearInterval(clientCheck);
       clock.stop();
       midi?.stop();
       sheetLibrary?.close();

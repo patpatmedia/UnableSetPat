@@ -82,6 +82,20 @@ describe('HostApp (WebSocket-Roundtrip)', () => {
     app = null;
   });
 
+  it('trennt still verschwundene Geräte, erreichbare bleiben verbunden', async () => {
+    app = createHostApp({ bridge: new FakeBridge(), serverVersion: '0.1.0-test', clientCheckMs: 100 });
+    await app.ready;
+    await new Promise<void>((resolve) => app!.httpServer.listen(0, resolve));
+    const { port } = app.httpServer.address() as AddressInfo;
+    const url = `ws://127.0.0.1:${port}${WS_PATH}`;
+    const alive = new WebSocket(url);
+    const gone = new WebSocket(url, { autoPong: false });
+    clients.push(alive, gone);
+    await new Promise((resolve) => gone.once('close', resolve));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(alive.readyState).toBe(WebSocket.OPEN);
+  });
+
   async function setup(): Promise<{ port: number; bridge: FakeBridge }> {
     const bridge = new FakeBridge();
     bridge.cuePoints = [

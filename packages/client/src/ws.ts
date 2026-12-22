@@ -3,6 +3,9 @@
  * Backoff, 0,5 s → 5 s) und Latenz-Messung per Ping/Pong. Der Host schickt
  * nach jedem (Re)Connect einen vollen Snapshot — der Client hält nie eigenen
  * Wahrheits-State.
+ *
+ * Reißt das WLAN still ab, meldet der Browser das oft erst nach Minuten.
+ * Bleiben mehrere Pings unbeantwortet, verbinden wir deshalb selbst neu.
  */
 
 import {
@@ -18,11 +21,16 @@ import { reloadIfOutdated } from './buildCheck.js';
 const PING_INTERVAL_MS = 2000;
 const BACKOFF_MIN_MS = 500;
 const BACKOFF_MAX_MS = 5000;
+/** So viele Pings ohne jede Antwort → Verbindung gilt als tot (rund 6 s). */
+const MAX_UNANSWERED_PINGS = 3;
+/** Ein Verbindungsaufbau ins Leere hängt sonst bis zum TCP-Timeout. */
+const CONNECT_TIMEOUT_MS = 5000;
 
 let socket: WebSocket | null = null;
 let backoffMs = BACKOFF_MIN_MS;
 let pingTimer: number | null = null;
 let pingId = 0;
+let unansweredPings = 0;
 
 export function send(message: ClientMessage): void {
   // Rehearsal edit mode: only Play/Continue/Stop, note saves and housekeeping
@@ -40,7 +48,13 @@ export function send(message: ClientMessage): void {
 
 function startPinging(): void {
   stopPinging();
+  unansweredPings = 0;
   pingTimer = window.setInterval(() => {
+    if (unansweredPings >= MAX_UNANSWERED_PINGS) {
+      dropConnection();
+      return;
+    }
+    unansweredPings += 1;
     pingId += 1;
     send({ type: 'ping', id: pingId, sentAt: Date.now() });
   }, PING_INTERVAL_MS);
@@ -51,14 +65,34 @@ function stopPinging(): void {
   pingTimer = null;
 }
 
+/** Tote Verbindung aufgeben, ohne auf das `close` des Browsers zu warten. */
+function dropConnection(): void {
+  const dead = socket;
+  if (!dead) return;
+  dead.onopen = dead.onmessage = dead.onerror = dead.onclose = null;
+  dead.close();
+  handleClosed();
+}
+
+function handleClosed(): void {
+  socket = null;
+  stopPinging();
+  useAppStore.getState().setConnection('closed');
+  const delay = backoffMs;
+  backoffMs = Math.min(backoffMs * 2, BACKOFF_MAX_MS);
+  window.setTimeout(connectToHost, delay);
+}
+
 export function connectToHost(): void {
   const store = useAppStore.getState();
   store.setConnection('connecting');
 
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${WS_PATH}`;
   socket = new WebSocket(url);
+  const connectTimer = window.setTimeout(dropConnection, CONNECT_TIMEOUT_MS);
 
   socket.onopen = () => {
+    window.clearTimeout(connectTimer);
     backoffMs = BACKOFF_MIN_MS;
     useAppStore.getState().setConnection('open');
     send({ type: 'hello', deviceName: navigator.userAgent.slice(0, 60) });
@@ -67,6 +101,7 @@ export function connectToHost(): void {
   };
 
   socket.onmessage = (event) => {
+    unansweredPings = 0;
     const message = parseServerMessage(event.data);
     if (!message) return;
     if (message.type === 'pong') {
@@ -77,11 +112,8 @@ export function connectToHost(): void {
   };
 
   socket.onclose = () => {
-    stopPinging();
-    useAppStore.getState().setConnection('closed');
-    const delay = backoffMs;
-    backoffMs = Math.min(backoffMs * 2, BACKOFF_MAX_MS);
-    window.setTimeout(connectToHost, delay);
+    window.clearTimeout(connectTimer);
+    handleClosed();
   };
 
   socket.onerror = () => {

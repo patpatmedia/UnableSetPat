@@ -263,15 +263,21 @@ test('Spuren-Leiste folgt dem Fader live, ohne Neuladen', async ({ page, context
   await expect(first).toHaveAttribute('data-level', '1.00');
 });
 
+test.describe('Host-Update', () => {
+// Der Service Worker würde die Seite selbst holen, an page.route vorbei
+test.use({ serviceWorkers: 'block' });
 test('Offenes Gerät lädt nach einem Host-Update von selbst die neue Oberfläche', async ({ page }) => {
-  // Die erste Seite stammt aus einem „alten" Build, danach liefert der Host den aktuellen
+  // Die Seite selbst kommt unverändert vom Host (sonst sperrt Chromium die
+  // WebSocket-Verbindung). Nur ihre Nachfrage nach dem Build meldet einen neueren.
   let pageLoads = 0;
   await page.route(/:\d+\/$/, async (route) => {
-    if (!route.request().isNavigationRequest()) return route.continue();
-    pageLoads += 1;
+    if (route.request().isNavigationRequest()) {
+      pageLoads += 1;
+      return route.continue();
+    }
     if (pageLoads > 1) return route.continue();
     const response = await route.fetch();
-    const body = (await response.text()).replace(/(\/assets\/index-[^"]+\.css)/, '$1?alt');
+    const body = (await response.text()).replace(/(\/assets\/index-[^"]+\.css)/, '$1?neu');
     return route.fulfill({ response, body });
   });
   await page.goto('/');
@@ -281,6 +287,7 @@ test('Offenes Gerät lädt nach einem Host-Update von selbst die neue Oberfläch
   // Aktuell: kein weiteres Neuladen
   await page.waitForTimeout(1000);
   expect(pageLoads).toBe(2);
+});
 });
 
 test('Laufband im Loop: grün markiert, Rücksprung ohne Ruckeln, Knopf startet und beendet', async ({ page }) => {
@@ -337,4 +344,25 @@ test('Laufband im Loop: grün markiert, Rücksprung ohne Ruckeln, Knopf startet 
   await expect(loops).toHaveCount(0);
   await expect(strip).toContainText('Verse 1');
   await page.getByTestId('btn-stop').click();
+});
+
+test('Stiller WLAN-Abriss: Gerät verbindet sich von selbst neu', async ({ page }) => {
+  let connections = 0;
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    connections += 1;
+    const server = ws.connectToServer();
+    if (connections > 1) return;
+    // Erste Verbindung: nach dem Snapshot kommt nichts mehr an, ohne `close`
+    let delivered = 0;
+    server.onMessage((message) => {
+      if (delivered++ === 0) ws.send(message);
+    });
+    ws.onMessage(() => undefined);
+  });
+  await page.goto('/');
+  await expect.poll(() => connections, { timeout: 15_000 }).toBe(2);
+  await expect(page.getByRole('status').filter({ hasText: 'Host' })).toContainText(/\d+ ms/);
+  // Die neue Verbindung bleibt bestehen
+  await page.waitForTimeout(8000);
+  expect(connections).toBe(2);
 });
