@@ -114,9 +114,9 @@ blendet aus. Ab der Hälfte der neuen Section beginnt es von vorn.
 
 Punkt 5 aus Patricks Liste „Unable Set Änderungen“ („ablauf auf ipad links
 einblenden klein? ipad layout besser?“) ist als geräteeigene Option umgesetzt:
-Settings → Dieses Gerät → „iPad quer (Probemodus): Songs als schmale
+Settings → Dieses Gerät → „iPad quer: Songs als schmale
 Seitenleiste rechts statt darunter“ (`tabletSetlistSidebar`, nur localStorage,
-Standard aus). Greift nur im Probemodus bei Querformat mit 1024–1366 px Breite;
+Standard aus). Greift bei Querformat mit 1024–1366 px Breite, unabhängig vom Probemodus;
 dann steht die kompakte Setlist als 15rem-Spalte rechts neben der
 Section-Anzeige. Logik: `packages/client/src/performanceLayout.ts`.
 

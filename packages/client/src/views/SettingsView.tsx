@@ -154,7 +154,7 @@ export function SettingsView() {
           onChange={setPerformanceSetlist}
         />
         <Toggle
-          label="iPad quer (Probemodus): Songs als schmale Seitenleiste rechts statt darunter"
+          label="iPad quer: Songs als schmale Seitenleiste rechts statt darunter"
           testId="tablet-setlist-sidebar-toggle"
           checked={tabletSetlistSidebar}
           disabled={!performanceSetlist}

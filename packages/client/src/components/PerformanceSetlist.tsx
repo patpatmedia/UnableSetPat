@@ -5,7 +5,7 @@
  * (Song cuen bzw. Programmpunkt auswählen). Reines Frontend, pro Gerät
  * abschaltbar (Settings → Dieses Gerät).
  *
- * `compact`: schmale Seitenleiste fürs iPad quer im Probemodus — einzeilige
+ * `compact`: schmale Seitenleiste fürs iPad quer — einzeilige
  * Zeilen (Titel + Tonart), bleibt beim Scrollen der Ansicht stehen.
  */
 

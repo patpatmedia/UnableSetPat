@@ -21,7 +21,7 @@ export interface LocalPrefs {
   /** Probemodus: Notizen in der Performance-Ansicht per Klick bearbeiten. */
   rehearsalMode: boolean;
   /**
-   * iPad quer im Probemodus: Songs als kompakte Seitenleiste rechts statt
+   * iPad quer: Songs als kompakte Seitenleiste rechts statt
    * darunter (Standard: aus = bisheriges Layout).
    */
   tabletSetlistSidebar: boolean;

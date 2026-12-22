@@ -10,7 +10,6 @@ const IPAD_LANDSCAPE = { viewportWidth: 1180, viewportHeight: 820 };
 function input(overrides: Partial<PerformanceLayoutInput> = {}): PerformanceLayoutInput {
   return {
     performanceSetlist: true,
-    rehearsalMode: true,
     tabletSetlistSidebar: true,
     ...IPAD_LANDSCAPE,
     ...overrides,
@@ -36,7 +35,7 @@ describe('isTabletLandscape', () => {
 });
 
 describe('resolvePerformanceLayout', () => {
-  it('uses the sidebar on iPad landscape in rehearsal mode when enabled', () => {
+  it('uses the sidebar on iPad landscape when enabled', () => {
     expect(resolvePerformanceLayout(input())).toBe('sidebar');
     expect(resolvePerformanceLayout(input({ viewportWidth: 1024, viewportHeight: 768 }))).toBe('sidebar');
     expect(resolvePerformanceLayout(input({ viewportWidth: 1366, viewportHeight: 1024 }))).toBe('sidebar');
@@ -44,10 +43,6 @@ describe('resolvePerformanceLayout', () => {
 
   it('keeps the existing layout by default (option off)', () => {
     expect(resolvePerformanceLayout(input({ tabletSetlistSidebar: false }))).toBe('default');
-  });
-
-  it('only applies in rehearsal mode', () => {
-    expect(resolvePerformanceLayout(input({ rehearsalMode: false }))).toBe('default');
   });
 
   it('keeps the existing layout in portrait, on phones and on desktop', () => {

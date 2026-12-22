@@ -5,8 +5,8 @@
  * - `hidden`:  setlist switched off on this device.
  * - `default`: existing responsive layout — below the section display, from
  *              Tailwind `xl` (1280 px) on as a 26rem column on the right.
- * - `sidebar`: compact, narrow right sidebar for iPad landscape in rehearsal
- *              mode (opt-in per device).
+ * - `sidebar`: compact, narrow right sidebar for iPad landscape (opt-in per
+ *              device, independent of rehearsal mode).
  */
 
 export type PerformanceLayout = 'hidden' | 'default' | 'sidebar';
@@ -22,9 +22,7 @@ export const TABLET_LANDSCAPE_MAX_WIDTH = 1366;
 export interface PerformanceLayoutInput {
   /** Pref „Setlist in der Performance-Ansicht“. */
   performanceSetlist: boolean;
-  /** Pref „Probemodus“. */
-  rehearsalMode: boolean;
-  /** Pref „iPad quer (Probemodus): Songs als Seitenleiste rechts“. */
+  /** Pref „iPad quer: Songs als Seitenleiste rechts“. */
   tabletSetlistSidebar: boolean;
   /** Viewport size in CSS px (window.innerWidth / innerHeight). */
   viewportWidth: number;
@@ -43,7 +41,6 @@ export function resolvePerformanceLayout(input: PerformanceLayoutInput): Perform
   if (!input.performanceSetlist) return 'hidden';
   if (
     input.tabletSetlistSidebar &&
-    input.rehearsalMode &&
     isTabletLandscape(input.viewportWidth, input.viewportHeight)
   ) {
     return 'sidebar';

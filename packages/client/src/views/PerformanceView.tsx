@@ -52,7 +52,7 @@ const LAYOUT_CLASSES: Record<PerformanceLayout, string> = {
   hidden: 'flex flex-col gap-4',
   // Existing behavior: setlist below, from `xl` (1280 px) on as 26rem column right
   default: 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_26rem] xl:items-start',
-  // iPad landscape (Probemodus, opt-in): narrow compact column right
+  // iPad landscape (opt-in): narrow compact column right
   sidebar: 'grid grid-cols-[minmax(0,1fr)_15rem] items-start gap-3',
 };
 
@@ -135,7 +135,6 @@ export function PerformanceView() {
   const viewport = useViewportSize();
   const layout = resolvePerformanceLayout({
     performanceSetlist: state.performanceSetlist,
-    rehearsalMode: state.rehearsalMode,
     tabletSetlistSidebar: state.tabletSetlistSidebar,
     viewportWidth: viewport.width,
     viewportHeight: viewport.height,
