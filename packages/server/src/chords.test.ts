@@ -121,4 +121,16 @@ describe('chord charts on the host', () => {
     expect(notified).toBe(2);
     expect(await (await fetch(url)).text()).toContain('"F"');
   });
+
+  it('übernimmt umbenannte Spuren, Lautstärke und Mute bleiben', async () => {
+    const bridge = new FakeBridge();
+    bridge.tracks = [{ index: 0, name: '1 Pad', volume: 0.5, mute: true, solo: false }];
+    app = createHostApp({ bridge, serverVersion: 'test', chordsPollMs: 0 });
+    await app.ready;
+    await bridge.refreshTracks();
+    bridge.emit('trackNames', ['1 Orgel']);
+    expect(app.store.getSnapshot().tracks).toEqual([{ index: 0, name: '1 Orgel', volume: 0.5, mute: true, solo: false }]);
+    bridge.emit('trackNames', ['Neu', '1 Orgel']); // andere Anzahl: nicht raten
+    expect(app.store.getSnapshot().tracks[0].name).toBe('1 Orgel');
+  });
 });

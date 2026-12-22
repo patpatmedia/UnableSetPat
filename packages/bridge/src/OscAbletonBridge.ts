@@ -292,6 +292,7 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
    */
   private async readChordClips(): Promise<CuePoint[]> {
     const trackNames = await this.request(OSC_ADDR.song.getTrackNames);
+    this.emit('trackNames', trackNames.map(String));
     const clips: CuePoint[] = [];
     for (let index = 0; index < trackNames.length; index++) {
       const trackName = trackNames[index];

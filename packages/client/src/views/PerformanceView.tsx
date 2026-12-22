@@ -27,6 +27,7 @@ import { resolveDisplay, type PlaybackMode } from '../editMode.js';
 import { formatBeatsAsDuration, formatTimecode } from '../format.js';
 import { SongProgress } from '../components/SongProgress.js';
 import { ChordStrip } from '../components/ChordStrip.js';
+import { TrackLabels } from '../components/TrackLabels.js';
 import { TransportControls } from '../components/TransportControls.js';
 import { LoopBanner } from '../components/LoopBanner.js';
 import { PerformanceSetlist } from '../components/PerformanceSetlist.js';
@@ -426,6 +427,7 @@ export function PerformanceView() {
       {state.chordStrip && !program ? <ChordStrip /> : null}
 
       <TransportControls showLoop={false} />
+      {state.trackLabels ? <TrackLabels /> : null}
     </div>
     {layout === 'hidden' ? null : <PerformanceSetlist compact={layout === 'sidebar'} />}
     </div>

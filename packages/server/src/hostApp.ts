@@ -282,6 +282,14 @@ export function createHostApp(options: HostAppOptions): HostApp {
     store.setTracks(tracks);
     updateGuides();
   });
+  // Umbenannte Spuren übernehmen. Bei anderer Spuranzahl passen die Indizes
+  // nicht mehr zu Volume/Mute — dann hilft nur das volle Neuladen im Mixer.
+  bridge.on('trackNames', (names) => {
+    if (names.length !== lastTracks.length || names.every((name, i) => name === lastTracks[i].name)) return;
+    lastTracks = lastTracks.map((track, i) => ({ ...track, name: names[i] }));
+    store.setTracks(lastTracks);
+    updateGuides();
+  });
   bridge.on('mirrors', (mirrors) => store.setMirrors(mirrors));
   bridge.on('bridgeError', (error) => log(`Bridge-Fehler (ignoriert): ${error.message}`));
 

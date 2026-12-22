@@ -40,6 +40,8 @@ export function SettingsView() {
   const setTabletSetlistSidebar = useAppStore((s) => s.setTabletSetlistSidebar);
   const chordStrip = useAppStore((s) => s.chordStrip);
   const setChordStrip = useAppStore((s) => s.setChordStrip);
+  const trackLabels = useAppStore((s) => s.trackLabels);
+  const setTrackLabels = useAppStore((s) => s.setTrackLabels);
   const chordBars = useAppStore((s) => s.chordBars);
   const setChordBars = useAppStore((s) => s.setChordBars);
   const chordAdaptiveZoom = useAppStore((s) => s.chordAdaptiveZoom);
@@ -160,6 +162,12 @@ export function SettingsView() {
           checked={tabletSetlistSidebar}
           disabled={!performanceSetlist}
           onChange={setTabletSetlistSidebar}
+        />
+        <Toggle
+          label="Die ersten 8 Ableton-Spuren unter Play/Stop in der Performance-Ansicht"
+          testId="track-labels-toggle"
+          checked={trackLabels}
+          onChange={setTrackLabels}
         />
         <Toggle
           label="Akkord-Laufband in der Performance-Ansicht (nur für Songs mit Akkord-Datei im Ordner sheets/chords)"

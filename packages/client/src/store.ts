@@ -57,6 +57,7 @@ interface AppState {
   rehearsalMode: boolean;
   tabletSetlistSidebar: boolean;
   chordStrip: boolean;
+  trackLabels: boolean;
   chordBars: number;
   chordAdaptiveZoom: boolean;
   chordNashvilleBadge: boolean;
@@ -84,6 +85,7 @@ interface AppState {
   setRehearsalMode(enabled: boolean): void;
   setTabletSetlistSidebar(enabled: boolean): void;
   setChordStrip(enabled: boolean): void;
+  setTrackLabels(enabled: boolean): void;
   setChordBars(bars: number): void;
   setChordAdaptiveZoom(enabled: boolean): void;
   setChordNashvilleBadge(enabled: boolean): void;
@@ -123,6 +125,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   rehearsalMode: prefs.rehearsalMode,
   tabletSetlistSidebar: prefs.tabletSetlistSidebar,
   chordStrip: prefs.chordStrip,
+  trackLabels: prefs.trackLabels,
   chordBars: prefs.chordBars,
   chordAdaptiveZoom: prefs.chordAdaptiveZoom,
   chordNashvilleBadge: prefs.chordNashvilleBadge,
@@ -229,6 +232,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   setTabletSetlistSidebar: (tabletSetlistSidebar) => {
     set({ tabletSetlistSidebar });
+    persistPrefs();
+  },
+  setTrackLabels: (trackLabels) => {
+    set({ trackLabels });
     persistPrefs();
   },
   setChordStrip: (chordStrip) => {
@@ -378,6 +385,7 @@ function persistPrefs(): void {
     rehearsalMode,
     tabletSetlistSidebar,
     chordStrip,
+    trackLabels,
     chordBars,
     chordAdaptiveZoom,
     chordNashvilleBadge,
@@ -392,6 +400,7 @@ function persistPrefs(): void {
     rehearsalMode,
     tabletSetlistSidebar,
     chordStrip,
+    trackLabels,
     chordBars,
     chordAdaptiveZoom,
     chordNashvilleBadge,

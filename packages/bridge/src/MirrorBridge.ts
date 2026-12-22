@@ -107,6 +107,7 @@ export class MirrorBridge extends EventEmitter<AbletonBridgeEvents> implements A
     this.primary.on('lyricLines', (lines) => this.emit('lyricLines', lines));
     this.primary.on('sectionClips', (clips) => this.emit('sectionClips', clips));
     this.primary.on('chordClips', (clips) => this.emit('chordClips', clips));
+    this.primary.on('trackNames', (names) => this.emit('trackNames', names));
     this.primary.on('songLength', (length) => this.emit('songLength', length));
     this.primary.on('tracks', (tracks) => this.emit('tracks', tracks));
     this.primary.on('bridgeError', (error) => this.emit('bridgeError', error));

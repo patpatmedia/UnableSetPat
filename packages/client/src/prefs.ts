@@ -27,6 +27,8 @@ export interface LocalPrefs {
   tabletSetlistSidebar: boolean;
   /** Akkord-Laufband in der Performance-Ansicht (nur wenn Akkorde zum Song da sind). */
   chordStrip: boolean;
+  /** Performance-Ansicht: die ersten 8 Ableton-Spuren unter Play/Stop (Standard: an). */
+  trackLabels: boolean;
   /** Akkord-Laufband: sichtbare Takte (Zoom), 2–16. */
   chordBars: number;
   /** Akkord-Laufband: bei schnellen Wechseln automatisch reinzoomen. */
@@ -59,6 +61,7 @@ export const DEFAULT_PREFS: LocalPrefs = {
   rehearsalMode: false,
   tabletSetlistSidebar: false,
   chordStrip: true,
+  trackLabels: true,
   chordBars: 10,
   chordAdaptiveZoom: false,
   chordNashvilleBadge: false,
@@ -75,6 +78,7 @@ const BOOLEAN_KEYS = [
   'rehearsalMode',
   'tabletSetlistSidebar',
   'chordStrip',
+  'trackLabels',
   'chordAdaptiveZoom',
   'chordNashvilleBadge',
   'chordsOnlyNashville',

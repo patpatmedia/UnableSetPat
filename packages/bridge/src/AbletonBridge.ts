@@ -48,6 +48,8 @@ export interface AbletonBridgeEvents {
   sectionClips: [CuePoint[]];
   /** Akkord-Clips (Clips auf der Spur „Chords"/„Akkorde", Clip-Name = Akkord) wurden (neu) gelesen. */
   chordClips: [CuePoint[]];
+  /** Namen aller Spuren in Live-Reihenfolge (fällt beim Lesen der Akkord-Spur mit ab). */
+  trackNames: [string[]];
   /** Arrangement-Länge in Beats wurde gelesen. */
   songLength: [number];
   /** Track-Liste (Mixer) wurde (neu) gelesen. */

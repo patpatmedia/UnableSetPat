@@ -194,3 +194,42 @@ test('Akkorde neu laden: Knopf liest die Akkord-Spur in Live und meldet Erfolg',
   await expect(button).toHaveAttribute('data-status', 'ok');
   await expect(button).toHaveAttribute('data-status', 'idle');
 });
+
+test('Performance-Ansicht zeigt unten die ersten Spuren aus Ableton', async ({ page }) => {
+  // Namen wie im echten Set; der Simulator kennt nur Spuren ohne Nummer
+  const names = ['1 STANDARD PAD', '2 Conentrate Pad', '3 ARP', '4-STUTTERPAD', '5 Calm Pad', '6 Magic / Strings', '7 Glock', '8 Organ', 'live PADS'];
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((raw) => {
+      const message = JSON.parse(String(raw));
+      const tracks = names.map((name, index) => ({ index, name, volume: 0.85, mute: false, solo: false }));
+      if (message.type === 'snapshot') message.state.tracks = tracks;
+      if (message.type === 'tracks') message.tracks = tracks;
+      ws.send(JSON.stringify(message));
+    });
+  });
+  for (const [width, height] of [[1180, 820], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.getByTestId('tab-performance').click();
+    const items = page.getByTestId('track-labels').getByRole('listitem');
+    await expect(items).toHaveCount(8);
+    await expect(items.nth(3).locator('p')).toHaveText(['4', 'STUTTERPAD']);
+    // Alle in einer Reihe, unterhalb von Play/Stop
+    const [first, last, play] = await Promise.all(
+      [items.first(), items.last(), page.getByTestId('btn-play')].map((locator) => locator.boundingBox()),
+    );
+    expect(last!.y).toBe(first!.y);
+    expect(first!.y).toBeGreaterThanOrEqual(play!.y + play!.height);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tracks-${width}.png`, fullPage: true });
+  }
+  // In den Settings abschaltbar, bleibt gespeichert
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('track-labels-toggle').click();
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('btn-play')).toBeVisible();
+  await expect(page.getByTestId('track-labels')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('btn-play')).toBeVisible();
+  await expect(page.getByTestId('track-labels')).toHaveCount(0);
+});
