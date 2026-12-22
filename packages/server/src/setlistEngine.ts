@@ -673,6 +673,8 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
 
     // Autoplay über eine Lücke (SONG END) oder in abweichender Setlist-Reihenfolge
     if (!currentSong) return;
+    // Im Section-Loop kommt das Songende nicht: arm() würde den Loop lösen
+    if (this.holdsInLoop(currentSong, now)) return;
     const entry = this.entryForSong(currentSong.id);
     const resolved = entry ? (this.resolvedSong(entry) ?? currentSong) : currentSong;
     if (resolved.stopAfter || !resolved.autoplayNext) return;
@@ -797,6 +799,17 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       this.log(`Auto-Loop: ${section.name}`);
       this.emitChanged();
     }
+  }
+
+  /**
+   * Hält ein Section-Loop den Playhead hier fest? Zählt auch einen Auto-Loop,
+   * dessen Section gerade erst betreten wird (Klammer folgt im selben Tick).
+   */
+  private holdsInLoop(song: Song, positionBeats: number): boolean {
+    const section = sectionAtBeat(song, positionBeats);
+    if (!section) return false;
+    if (section.id === this.state.loopSectionId) return true;
+    return section.loop !== undefined && section.id !== this.loopDismissedId;
   }
 
   /** Endet der aktive Section-Loop genau an dieser Position? */

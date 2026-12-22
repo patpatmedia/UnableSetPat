@@ -620,6 +620,52 @@ describe('SetlistEngine', () => {
     });
   });
 
+  describe('Auto-Loop am Songende mit Lücke zum nächsten Song (Begrüßung → O Holy Night)', () => {
+    const loopFull = { enabled: false, count: 'infinite' as const, mode: 'full' as const };
+
+    function setup(loopBeats: number): void {
+      const greeting = makeSong('g', 640, loopBeats, {
+        sections: [{ id: 'g#0', name: 'Loop', startBeat: 640, lengthBeats: loopBeats, loop: loopFull }],
+      });
+      engine.setSongs([greeting, makeSong('h', 848, 32)]);
+      engine.setActiveSetlist({
+        id: 'test',
+        name: 'Test',
+        entries: [
+          { entryId: 'e-g', songId: 'g' },
+          { entryId: 'e-h', songId: 'h' },
+        ],
+      });
+      bridge.transport.launchQuantization = 4;
+      bridge.cuePoints = [
+        { name: 'G', timeBeats: 640, index: 0 },
+        { name: 'H', timeBeats: 848, index: 1 },
+      ];
+      tick(640, false);
+      bridge.actions = [];
+    }
+
+    // 4 Beats = genau ein Takt: Autoplay wäre schon beim Betreten fällig
+    it.each([8, 4])('loopt über %i Beats weiter, bis „Loop beenden" kommt', (loopBeats) => {
+      setup(loopBeats);
+      for (let round = 0; round < 3; round++) {
+        for (let beat = 0.1; beat < loopBeats; beat += 0.2) tick(640 + beat);
+      }
+      expect(engine.getState().loopSectionId).toBe('g#0');
+      expect(bridge.loop.enabled).toBe(true);
+      expect(bridge.actions.filter((a) => a.startsWith('jump:'))).toEqual([]);
+
+      // Erst nach dem Beenden geht es per Locator zum nächsten Song
+      tick(640.1);
+      engine.loopSection('g', 'g#0', false);
+      for (let beat = 0.3; beat < loopBeats; beat += 0.2) tick(640 + beat);
+      expect(bridge.loop.enabled).toBe(false);
+      expect(bridge.actions).toContain('jump:1');
+      tick(848.1);
+      expect(engine.getState().currentEntryId).toBe('e-h');
+    });
+  });
+
   describe('Rückwärts-Sprung über die Loop-Klammer', () => {
     beforeEach(() => {
       tick(20);
