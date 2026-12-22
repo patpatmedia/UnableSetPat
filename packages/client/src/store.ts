@@ -23,7 +23,8 @@ import {
 } from '@unableset/shared';
 import { cursorFromPlayback, effectiveMode, type PlaybackMode, type ViewCursor } from './editMode.js';
 
-import { CHORD_BARS_MAX, CHORD_BARS_MIN, loadPrefs, savePrefs, type ViewTab } from './prefs.js';
+import { CHORD_BARS_MAX, CHORD_BARS_MIN,
+  clampChordsScale, loadPrefs, savePrefs, type ViewTab } from './prefs.js';
 
 export type { ViewTab } from './prefs.js';
 export type ConnectionState = 'connecting' | 'open' | 'closed';
@@ -59,6 +60,7 @@ interface AppState {
   chordAdaptiveZoom: boolean;
   chordNashvilleBadge: boolean;
   chordsOnlyNashville: boolean;
+  chordsOnlyScale: number;
   /** Zählt hoch, wenn Akkorde neu geladen werden sollen (Akkord-Spur geändert). */
   chordsRevision: number;
   /** Setlist-Bearbeiten (Reihenfolge, Einträge) — startet immer gesperrt, nicht gespeichert. */
@@ -85,6 +87,7 @@ interface AppState {
   setChordAdaptiveZoom(enabled: boolean): void;
   setChordNashvilleBadge(enabled: boolean): void;
   setChordsOnlyNashville(enabled: boolean): void;
+  setChordsOnlyScale(scale: number): void;
   bumpChordsRevision(): void;
   setSetlistEditing(editing: boolean): void;
   setPlaybackMode(mode: PlaybackMode): void;
@@ -123,6 +126,7 @@ export const useAppStore = create<AppState>((set) => ({
   chordAdaptiveZoom: prefs.chordAdaptiveZoom,
   chordNashvilleBadge: prefs.chordNashvilleBadge,
   chordsOnlyNashville: prefs.chordsOnlyNashville,
+  chordsOnlyScale: prefs.chordsOnlyScale,
   chordsRevision: 0,
   setlistEditing: false,
   playbackMode: 'live',
@@ -237,6 +241,10 @@ export const useAppStore = create<AppState>((set) => ({
   },
   setChordsOnlyNashville: (chordsOnlyNashville) => {
     set({ chordsOnlyNashville });
+    persistPrefs();
+  },
+  setChordsOnlyScale: (scale) => {
+    set({ chordsOnlyScale: clampChordsScale(scale) });
     persistPrefs();
   },
   bumpChordsRevision: () => set((state) => ({ chordsRevision: state.chordsRevision + 1 })),
@@ -357,6 +365,7 @@ function persistPrefs(): void {
     chordAdaptiveZoom,
     chordNashvilleBadge,
     chordsOnlyNashville,
+    chordsOnlyScale,
   } = useAppStore.getState();
   savePrefs({
     view,
@@ -370,5 +379,6 @@ function persistPrefs(): void {
     chordAdaptiveZoom,
     chordNashvilleBadge,
     chordsOnlyNashville,
+    chordsOnlyScale,
   });
 }

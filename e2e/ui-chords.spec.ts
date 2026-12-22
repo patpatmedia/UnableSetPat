@@ -53,6 +53,7 @@ test('reine Akkord-Ansicht (/?akkorde) ohne Bedienung', async ({ page }) => {
   await page.goto('/?akkorde');
   await expect(page.getByTestId('chords-only-song')).toHaveText('Neonlicht');
   await expect(page.getByTestId('chords-only-section')).toHaveText('Intro');
+  await expect(page.getByTestId('chords-only-key')).toHaveText('C'); // Tonart aus der Akkord-Datei
   await expect(page.getByTestId('btn-play')).toHaveCount(0);
   await expect(page.locator('nav')).toHaveCount(0);
   // Demo-Song „Neonlicht" steht in C: C → 1, G → 5, Am → 6m
@@ -84,4 +85,36 @@ test('Akkord-Ansicht hält den Bildschirm auch ohne Wake-Lock-API wach (http im 
   // Kurz vor dem Ende wird zurückgespult, es läuft also dauerhaft weiter
   await video.evaluate((el: HTMLVideoElement) => { el.currentTime = 25; });
   await expect.poll(() => video.evaluate((el: HTMLVideoElement) => !el.paused && el.currentTime < 20)).toBe(true);
+});
+test('Akkord-Ansicht passt auf dem iPhone auf einen Bildschirm; −/+ ändern die Größe', async ({ page }) => {
+  for (const [width, height] of [[844, 390], [750, 331], [667, 300], [390, 664]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?akkorde');
+    const strip = page.getByTestId('chord-strip-viewport');
+    await expect(strip).toBeVisible();
+    const fits = async () => {
+      const box = (await strip.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+      expect(box.height).toBeGreaterThanOrEqual(96);
+      expect((await page.getByTestId('chords-only-song').boundingBox())!.y).toBeGreaterThanOrEqual(0);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
+    };
+    await fits();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${width}x${height}.png` });
+    const font = () =>
+      page.locator('[data-testid="chord-strip"] [data-active="true"] span').first()
+        .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    const normal = await font();
+    for (let i = 0; i < 4; i++) await page.getByTestId('chords-smaller').click();
+    await expect.poll(font).toBeLessThan(normal);
+    const small = await font();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${width}x${height}-klein.png` });
+    await page.reload(); // Größe bleibt gespeichert
+    await expect(strip).toBeVisible();
+    await expect.poll(font).toBe(small);
+    for (let i = 0; i < 15; i++) if (await page.getByTestId('chords-larger').isEnabled()) await page.getByTestId('chords-larger').click();
+    await expect(page.getByTestId('chords-larger')).toBeDisabled();
+    await fits();
+    for (let i = 0; i < 10; i++) await page.getByTestId('chords-smaller').click();
+  }
 });

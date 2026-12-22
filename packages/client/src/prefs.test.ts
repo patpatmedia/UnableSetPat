@@ -41,6 +41,11 @@ describe('prefs', () => {
     expect(loadPrefs(memoryStorage({ [PREFS_KEY]: raw }))).toEqual(DEFAULT_PREFS);
   });
 
+  it.each([[0.7, 0.7], [9, 2], [0, 0.5], ['x', 1]])('chordsOnlyScale %s → %s', (stored, expected) => {
+    const storage = memoryStorage({ [PREFS_KEY]: JSON.stringify({ chordsOnlyScale: stored }) });
+    expect(loadPrefs(storage).chordsOnlyScale).toBe(expected);
+  });
+
   it('ignores values of the wrong type', () => {
     const storage = memoryStorage({
       [PREFS_KEY]: JSON.stringify({ tabletSetlistSidebar: 'yes', rehearsalMode: 1, ttsEnabled: true }),

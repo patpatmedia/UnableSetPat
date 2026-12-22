@@ -43,7 +43,12 @@ export interface ChordStripProps {
   big?: boolean;
   /** Nashville-Nummern statt Akkordnamen (ohne Tonart bleibt der Akkordname). */
   nashville?: boolean;
+  /** Nur mit `big`: Größe von Schrift, Höhe und Takten (1 = normal). */
+  scale?: number;
 }
+
+/** Anteil der Laufband-Höhe für die Akkord-Kästen (`big`); darüber stehen die Section-Namen. */
+const BIG_BOX_FRACTION = 0.61;
 
 /** Schriftgröße (px), damit der Akkordname in die Breite passt — zwischen min und max. */
 function fittedFontPx(text: string, boxWidth: number, max: number, min: number): number {
@@ -51,7 +56,7 @@ function fittedFontPx(text: string, boxWidth: number, max: number, min: number):
   return Math.max(min, Math.min(max, fit));
 }
 
-export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false, nashville = false }: ChordStripProps) {
+export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false, nashville = false, scale = 1 }: ChordStripProps) {
   const songs = useAppStore((s) => s.songs);
   const setlists = useAppStore((s) => s.setlists);
   const activeSetlistId = useAppStore((s) => s.activeSetlistId);
@@ -78,9 +83,13 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false
   // Callback ref: the strip mounts only once chord data exists
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
+  const [height, setHeight] = useState(0);
   useEffect(() => {
     if (!container) return undefined;
-    const measure = () => setWidth(container.clientWidth);
+    const measure = () => {
+      setWidth(container.clientWidth);
+      setHeight(container.clientHeight);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(container);
@@ -116,10 +125,10 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false
   // Angezeigte Stelle: Position plus Verschiebung von Hand (im Stopp)
   const scrollBeat = Math.min(lastBeat, Math.max(-4, playBeat + manualBeats));
   // Groß (reine Akkord-Ansicht): höchstens 6 Takte, damit die großen Akkordnamen passen
-  const basePixelsPerBeat = chordStripBasePixelsPerBeat(width, big ? Math.min(chordBars, 6) : chordBars);
+  const basePixelsPerBeat = chordStripBasePixelsPerBeat(width, big ? Math.min(chordBars, 6) / scale : chordBars);
   // Adaptiv: um den Playhead verankert, weich rein/raus (stetig in der Position)
   const zoomed = adaptiveZoom
-    ? adaptiveChordPixelsPerBeat(strip, scrollBeat, basePixelsPerBeat, big ? { minChordPx: 190 } : {})
+    ? adaptiveChordPixelsPerBeat(strip, scrollBeat, basePixelsPerBeat, big ? { minChordPx: 190 * scale } : {})
     : basePixelsPerBeat;
   const viewport: ChordStripViewport = {
     width,
@@ -158,14 +167,16 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false
 
   return (
     <section
-      className={`relative ${big ? '' : 'rounded-2xl border border-stage-border bg-stage-surface p-3 sm:p-4'}`}
+      // Groß: Wunschhöhe, schrumpft aber auf den freien Platz (iPhone quer)
+      style={big ? { height: `${(width >= 640 ? 18 : 14) * scale}rem` } : undefined}
+      className={`relative ${big ? 'min-h-24 shrink' : 'rounded-2xl border border-stage-border bg-stage-surface p-3 sm:p-4'}`}
       aria-label="Akkord-Laufband"
       data-testid="chord-strip"
     >
       <div
         ref={setContainer}
         className={`relative overflow-hidden overscroll-x-contain rounded-xl bg-stage-surface-2 ${
-          big ? 'h-56 sm:h-72' : 'h-24 sm:h-28'
+          big ? 'h-full' : 'h-24 sm:h-28'
         } ${isPlaying ? '' : 'cursor-grab active:cursor-grabbing'}`}
         // Im Stopp horizontal ziehen/wischen, vertikal scrollt die Seite weiter
         style={{ touchAction: isPlaying ? 'auto' : 'pan-y' }}
@@ -220,13 +231,18 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false
             const label = nashville ? (number ?? item.chord) : item.chord;
             const boxWidth = Math.max(0, itemWidth - 2);
             const fontPx = big
-              ? fittedFontPx(label, boxWidth, width >= 640 ? 72 : 48, 24)
+              ? fittedFontPx(
+                  label,
+                  boxWidth,
+                  Math.min((width >= 640 ? 72 : 48) * scale, height * BIG_BOX_FRACTION * 0.7),
+                  Math.min(24, 24 * scale),
+                )
               : fittedFontPx(label, boxWidth, width >= 640 ? 30 : 24, 14);
             return (
               <div
                 key={item.key}
                 className={`absolute bottom-2 flex items-center overflow-hidden rounded-md border-l-2 px-1.5 ${
-                  big ? 'h-32 sm:h-44' : 'h-12 sm:h-14'
+                  big ? '' : 'h-12 sm:h-14'
                 } ${
                   active
                     ? 'border-stage-accent bg-stage-accent/25 text-stage-text'
@@ -234,7 +250,7 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false
                       ? 'border-stage-border text-stage-muted/50'
                       : 'border-stage-muted/60 text-stage-text'
                 }`}
-                style={{ left: x, width: boxWidth }}
+                style={{ left: x, width: boxWidth, ...(big ? { height: `${BIG_BOX_FRACTION * 100}%` } : {}) }}
                 data-active={active}
               >
                 <span className="whitespace-nowrap font-bold leading-none" style={{ fontSize: fontPx }}>

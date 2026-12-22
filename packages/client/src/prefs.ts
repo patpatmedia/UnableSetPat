@@ -35,6 +35,17 @@ export interface LocalPrefs {
   chordNashvilleBadge: boolean;
   /** Reine Akkord-Ansicht: Nashville-Nummern statt Akkordnamen. */
   chordsOnlyNashville: boolean;
+  /** Reine Akkord-Ansicht: Größe des Laufbands (1 = normal). */
+  chordsOnlyScale: number;
+}
+
+export const CHORDS_SCALE_MIN = 0.5;
+export const CHORDS_SCALE_MAX = 2;
+export const CHORDS_SCALE_STEP = 0.1;
+
+/** Auf ganze Schritte gerundet (0,7000000001 → 0,7) und begrenzt. */
+export function clampChordsScale(scale: number): number {
+  return Math.min(CHORDS_SCALE_MAX, Math.max(CHORDS_SCALE_MIN, Math.round(scale * 10) / 10));
 }
 
 export const CHORD_BARS_MIN = 2;
@@ -52,6 +63,7 @@ export const DEFAULT_PREFS: LocalPrefs = {
   chordAdaptiveZoom: false,
   chordNashvilleBadge: false,
   chordsOnlyNashville: false,
+  chordsOnlyScale: 1,
 };
 
 export const PREFS_KEY = 'unableset-prefs';
@@ -88,6 +100,9 @@ export function loadPrefs(storage: PrefsStorage | undefined = defaultStorage()):
     }
     if (typeof stored.chordBars === 'number' && Number.isFinite(stored.chordBars)) {
       prefs.chordBars = Math.min(CHORD_BARS_MAX, Math.max(CHORD_BARS_MIN, Math.round(stored.chordBars)));
+    }
+    if (typeof stored.chordsOnlyScale === 'number' && Number.isFinite(stored.chordsOnlyScale)) {
+      prefs.chordsOnlyScale = clampChordsScale(stored.chordsOnlyScale);
     }
   } catch {
     // localStorage kann fehlen (Private Mode) oder kaputt sein — Defaults reichen

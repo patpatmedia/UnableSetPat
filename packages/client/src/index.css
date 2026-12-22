@@ -1,5 +1,9 @@
 @import 'tailwindcss';
 
+/* Flache Displays (iPhone quer): kompakter Kopf in der reinen Akkord-Ansicht */
+@custom-variant short (@media (max-height: 500px));
+@custom-variant tall (@media (min-height: 501px));
+
 @theme {
   --color-stage-bg: #0a0f1a;
   --color-stage-surface: #131b2c;
