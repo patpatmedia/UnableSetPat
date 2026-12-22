@@ -62,8 +62,13 @@ test('reine Akkord-Ansicht (/?akkorde) ohne Bedienung', async ({ page }) => {
   await page.getByTestId('chords-notation-letters').click();
   await expect(page.locator('[data-testid="chord-strip"] [data-active="true"]')).toHaveText('C');
 });
-test('Settings zeigen zwei QR-Codes (App und nur Akkorde)', async ({ page }) => {
+test('Settings zeigen einen QR-Code, umschaltbar zwischen voller App und nur Akkorden', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('tab-settings').click();
-  await expect(page.getByTestId('qr-code')).toHaveCount(2);
+  const qr = page.getByTestId('qr-code');
+  await expect(qr).toHaveCount(1);
+  await expect(qr).toContainText('volle App');
+  await page.getByTestId('qr-select-chords').click();
+  await expect(qr).toHaveCount(1);
+  await expect(qr.getByRole('link')).toHaveAttribute('href', /\?akkorde$/);
 });

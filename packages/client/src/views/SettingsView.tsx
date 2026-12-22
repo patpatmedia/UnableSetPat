@@ -456,9 +456,12 @@ function MirrorsCard() {
   );
 }
 
-/** QR-Codes: volle App und reine Akkord-Ansicht (für ein Gerät, das nur Akkorde zeigt). */
+/** QR-Code, umschaltbar: volle App (Standard) oder reine Akkord-Ansicht (für ein Gerät, das nur Akkorde zeigt). */
 function QrPanel() {
-  const [codes, setCodes] = useState<{ label: string; hint: string; url: string; dataUrl: string }[]>([]);
+  const [codes, setCodes] = useState<
+    { id: string; tab: string; label: string; hint: string; url: string; dataUrl: string }[]
+  >([]);
+  const [selected, setSelected] = useState('app');
 
   useEffect(() => {
     let cancelled = false;
@@ -467,8 +470,8 @@ function QrPanel() {
         const info = (await (await fetch('/api/info')).json()) as { urls: string[] };
         const base = (info.urls[0] ?? location.origin).replace(/\/$/, '');
         const targets = [
-          { label: 'Weitere Geräte verbinden', hint: 'volle App', url: base },
-          { label: 'Nur Akkorde', hint: 'Songname, Section und Akkorde — ohne Bedienung', url: `${base}/?${CHORDS_ONLY_PARAM}` },
+          { id: 'app', tab: 'Volle App', label: 'Weitere Geräte verbinden', hint: 'volle App', url: base },
+          { id: 'chords', tab: 'Nur Akkorde', label: 'Nur Akkorde', hint: 'Songname, Section und Akkorde — ohne Bedienung', url: `${base}/?${CHORDS_ONLY_PARAM}` },
         ];
         const result = await Promise.all(
           targets.map(async (target) => ({ ...target, dataUrl: await QRCode.toDataURL(target.url, { margin: 1, width: 180 }) })),
@@ -483,21 +486,41 @@ function QrPanel() {
     };
   }, []);
 
-  if (codes.length === 0) return null;
+  const code = codes.find((entry) => entry.id === selected);
+  if (!code) return null;
   return (
-    <div className="flex flex-wrap gap-6">
-      {codes.map((code) => (
-        <div key={code.url} className="flex min-w-0 flex-wrap items-center gap-4" data-testid="qr-code">
-          <img src={code.dataUrl} alt={`QR-Code: ${code.label}`} className="rounded-lg bg-white p-1" />
-          <div className="min-w-0 max-w-64 text-sm">
-            <p className="font-semibold">{code.label}</p>
-            <p className="text-stage-muted">{code.hint}</p>
-            <a href={code.url} className="break-all font-mono text-stage-muted underline">
-              {code.url}
-            </a>
-          </div>
+    <div className="flex flex-col items-start gap-3">
+      <div
+        role="radiogroup"
+        aria-label="QR-Code auswählen"
+        className="inline-flex rounded-full border border-stage-border bg-stage-surface-2 p-0.5"
+      >
+        {codes.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            role="radio"
+            aria-checked={entry.id === selected}
+            data-testid={`qr-select-${entry.id}`}
+            onClick={() => setSelected(entry.id)}
+            className={`min-h-9 rounded-full px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-accent ${
+              entry.id === selected ? 'bg-stage-accent/20 text-stage-accent' : 'text-stage-muted'
+            }`}
+          >
+            {entry.tab}
+          </button>
+        ))}
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-4" data-testid="qr-code">
+        <img src={code.dataUrl} alt={`QR-Code: ${code.label}`} className="rounded-lg bg-white p-1" />
+        <div className="min-w-0 max-w-64 text-sm">
+          <p className="font-semibold">{code.label}</p>
+          <p className="text-stage-muted">{code.hint}</p>
+          <a href={code.url} className="break-all font-mono text-stage-muted underline">
+            {code.url}
+          </a>
         </div>
-      ))}
+      </div>
     </div>
   );
 }
