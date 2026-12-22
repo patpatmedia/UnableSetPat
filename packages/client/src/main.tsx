@@ -8,6 +8,12 @@ import './index.css';
 
 connectToHost();
 
+const chordsOnly = isChordsOnlyUrl(window.location.search);
+// „Zum Home-Bildschirm": Das Icon soll wieder die Akkord-Ansicht öffnen, nicht die volle App
+if (chordsOnly) {
+  document.querySelector('link[rel="manifest"]')?.setAttribute('href', '/akkorde.webmanifest');
+}
+
 // Nach einem neuen Build des Hosts gibt es die nachgeladenen Chunks (z. B. den
 // PDF-Viewer) der alten Seite nicht mehr: einmal neu laden statt Fehler zeigen.
 const RELOAD_KEY = 'unableset-chunk-reload';
@@ -32,6 +38,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {isChordsOnlyUrl(window.location.search) ? <ChordsOnlyView /> : <App />}
+    {chordsOnly ? <ChordsOnlyView /> : <App />}
   </StrictMode>,
 );

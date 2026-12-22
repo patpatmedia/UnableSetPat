@@ -12,6 +12,7 @@ import { CHORDS_SCALE_MAX, CHORDS_SCALE_MIN, CHORDS_SCALE_STEP } from '../prefs.
 import { resolveEntry, selectActiveSetlist, selectCurrentEntry, useAppStore } from '../store.js';
 import { useChordCharts } from '../chords/useChordCharts.js';
 import { useWakeLock } from '../hooks/useWakeLock.js';
+import { FullscreenButton } from '../components/FullscreenButton.js';
 import { ChordStrip } from '../components/ChordStrip.js';
 
 export function ChordsOnlyView() {
@@ -95,6 +96,7 @@ export function ChordsOnlyView() {
             </button>
           ))}
         </div>
+        <div className="flex gap-2">
         <div role="group" aria-label="Größe der Akkorde" className="flex gap-2">
           {[
             { sign: '−', label: 'Kleiner', testId: 'chords-smaller', step: -CHORDS_SCALE_STEP, end: scale <= CHORDS_SCALE_MIN },
@@ -112,6 +114,8 @@ export function ChordsOnlyView() {
               {button.sign}
             </button>
           ))}
+        </div>
+        <FullscreenButton />
         </div>
         </div>
       </header>

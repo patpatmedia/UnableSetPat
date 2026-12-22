@@ -150,15 +150,18 @@ export function StatusBadge({
   label,
   ok,
   detail,
+  detailClassName = '',
 }: {
   label: string;
   ok: boolean;
   detail?: string | undefined;
+  /** z. B. Mindestbreite, damit wechselnde Werte den Kopf nicht verschieben */
+  detailClassName?: string;
 }) {
   return (
     <div
       role="status"
-      className={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs sm:text-sm ${
+      className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs tracking-tight sm:text-sm ${
         ok ? 'border-stage-ok/40 text-stage-ok' : 'border-stage-danger/40 text-stage-danger'
       }`}
     >
@@ -167,7 +170,11 @@ export function StatusBadge({
         aria-hidden
       />
       <span className="font-medium">{label}</span>
-      {detail ? <span className="hidden text-stage-muted sm:inline">{detail}</span> : null}
+      {detail ? (
+        <span className={`-ml-0.5 hidden whitespace-nowrap text-stage-muted tabular-nums sm:inline-block ${detailClassName}`}>
+          {detail}
+        </span>
+      ) : null}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { TABS } from './tabs.js';
 import { useShortcuts } from './hooks/useShortcuts.js';
 import { useWakeLock } from './hooks/useWakeLock.js';
 import { StatusBadge } from './components/ui.js';
+import { FullscreenButton } from './components/FullscreenButton.js';
 import { RehearsalModeSwitch } from './components/RehearsalModeSwitch.js';
 import { PerformanceView } from './views/PerformanceView.js';
 import { SetlistView } from './views/SetlistView.js';
@@ -37,8 +38,13 @@ export default function App() {
   return (
     <div
       // Alle Tabs in voller Browserbreite — Kopf und Tab-Leiste bleiben so an
-      // derselben Stelle (Sheets zusätzlich mit weniger Rand oben/unten)
-      className={`flex min-h-dvh flex-col gap-3 p-3 sm:px-5 sm:py-4 ${view === 'sheets' ? 'sm:py-3' : ''}`}
+      // derselben Stelle (Sheets zusätzlich mit weniger Rand oben/unten).
+      // Safe-Area: Als Home-Bildschirm-App liegt die Statusleiste über der Seite.
+      className={`flex min-h-dvh flex-col gap-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] ${
+        view === 'sheets'
+          ? ''
+          : 'sm:pt-[max(1rem,env(safe-area-inset-top))] sm:pb-[max(1rem,env(safe-area-inset-bottom))]'
+      }`}
     >
       <header className="flex flex-wrap items-center gap-2 sm:gap-3">
         <h1 className="text-xl font-black tracking-tight sm:text-2xl">UnableSet</h1>
@@ -47,6 +53,7 @@ export default function App() {
             label="Host"
             ok={connection === 'open'}
             detail={connection === 'open' && latencyMs !== null ? `${latencyMs} ms` : connection}
+            detailClassName="min-w-[6ch]" // Platz für „999 ms"
           />
           <StatusBadge
             label="Ableton"
@@ -73,12 +80,14 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <div className="ml-auto flex shrink-0 gap-2">
+        <FullscreenButton className="text-stage-muted lg:size-10" />
         <button
           type="button"
           data-testid="lock-toggle"
           onClick={() => setLocked(!locked)}
           title={locked ? 'Ansicht entsperren' : 'Ansicht sperren (gegen versehentliche Bedienung)'}
-          className={`ml-auto flex h-11 w-11 shrink-0 items-center lg:h-10 lg:w-10 justify-center rounded-full border text-lg ${
+          className={`flex h-11 w-11 shrink-0 items-center lg:h-10 lg:w-10 justify-center rounded-full border text-lg ${
             locked
               ? 'border-stage-warn bg-stage-warn/15 text-stage-warn'
               : 'border-stage-border bg-stage-surface-2 text-stage-muted'
@@ -86,6 +95,7 @@ export default function App() {
         >
           {locked ? '🔒' : '🔓'}
         </button>
+        </div>
       </header>
 
       {bridge && !bridge.connected && (bridge.setupWarnings?.length ?? 0) > 0 && (

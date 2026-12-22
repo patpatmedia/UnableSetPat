@@ -118,3 +118,51 @@ test('Akkord-Ansicht passt auf dem iPhone auf einen Bildschirm; −/+ ändern di
     for (let i = 0; i < 10; i++) await page.getByTestId('chords-smaller').click();
   }
 });
+test('Vollbild-Knopf schaltet in App und Akkord-Ansicht um', async ({ page }) => {
+  const active = () => page.evaluate(() => document.fullscreenElement !== null);
+  for (const [url, width, height] of [['/', 1180, 820], ['/?akkorde', 1180, 820]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(url);
+    const button = page.getByTestId('fullscreen-toggle');
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fs-${url.length}.png` });
+    await button.click();
+    await expect.poll(active).toBe(true);
+    await expect(button).toHaveAccessibleName('Vollbild verlassen');
+    await button.click();
+    await expect.poll(active).toBe(false);
+    await expect(button).toHaveAccessibleName('Vollbild');
+  }
+});
+test('iPhone ohne Vollbild-API: Hinweis auf den Home-Bildschirm, Icon öffnet die Akkord-Ansicht', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Document.prototype, 'fullscreenEnabled', { value: undefined, configurable: true });
+    Object.defineProperty(Document.prototype, 'webkitFullscreenEnabled', { value: undefined, configurable: true });
+  });
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('/?akkorde');
+  await page.getByTestId('fullscreen-toggle').click();
+  await expect(page.getByTestId('fullscreen-hint')).toContainText('Zum Home-Bildschirm');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fs-hint.png` });
+  await page.getByTestId('fullscreen-hint').click();
+  await expect(page.getByTestId('fullscreen-hint')).toHaveCount(0);
+  const href = await page.locator('link[rel="manifest"]').getAttribute('href');
+  const manifest = await (await page.request.get(href!)).json();
+  expect(manifest.start_url).toBe('/?akkorde');
+});
+test('Host-Anzeige bleibt bei 1- bis 3-stelliger Latenz gleich breit', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.goto('/');
+  const badge = page.getByRole('status').filter({ hasText: 'Host' });
+  await expect(badge).toContainText(/\d+ ms/);
+  const widths = await badge.evaluate((el) =>
+    ['8 ms', '88 ms', '888 ms'].map((text) => {
+      const copy = el.cloneNode(true) as HTMLElement;
+      copy.lastElementChild!.textContent = text;
+      el.parentElement!.append(copy);
+      const width = copy.getBoundingClientRect().width;
+      copy.remove();
+      return width;
+    }),
+  );
+  expect(new Set(widths).size).toBe(1);
+});
