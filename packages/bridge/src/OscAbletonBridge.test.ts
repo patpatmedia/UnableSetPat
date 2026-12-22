@@ -83,6 +83,20 @@ describe('OscAbletonBridge (Integration, UDP localhost)', () => {
     });
   }
 
+  it('ein Timeout beim Lesen der Akkord-Spur meldet einen Fehler statt leerer Akkorde', async () => {
+    const { bridge, simulator } = await setup();
+    simulator.sectionTracks = [{ name: 'Chords', clips: [['Am', 0], ['F', 4]] }];
+    await bridge.connect();
+    await waitForConnected(bridge);
+    expect((await bridge.refreshChordClips()).map((clip) => clip.name)).toEqual(['Am', 'F']);
+
+    const emitted: CuePoint[][] = [];
+    bridge.on('chordClips', (clips) => emitted.push(clips));
+    simulator.close();
+    await expect(bridge.refreshChordClips()).rejects.toThrow(/Timeout/);
+    expect(emitted).toEqual([]);
+  });
+
   it('liest Lyrics- und Sections-Clips über die AbletonOSC-Clip-Adressen, Quantisierung und Locator-Index', async () => {
     const simPort = await freeUdpPort();
     const localPort = await freeUdpPort();

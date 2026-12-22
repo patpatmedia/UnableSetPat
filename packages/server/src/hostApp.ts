@@ -61,6 +61,8 @@ export interface HostAppOptions {
    * beim Start und bei jedem Wechsel des Bridge-Status.
    */
   checkSetup?: () => string[];
+  /** Abstand, in dem die Akkord-Spur im Stopp neu gelesen wird (0 = aus, Standard 4 s). */
+  chordsPollMs?: number;
   log?: (message: string) => void;
 }
 
@@ -244,8 +246,27 @@ export function createHostApp(options: HostAppOptions): HostApp {
     if (lastCuePoints.length > 0) rebuildSongs();
   });
   bridge.on('chordClips', (clips) => {
+    const changed = JSON.stringify(clips) !== JSON.stringify(lastChordClips);
     lastChordClips = clips;
+    if (changed) store.emit('broadcast', { type: 'chords' });
   });
+  // AbletonOSC meldet Clip-Änderungen nicht von selbst — deshalb regelmäßig
+  // lesen, aber nur im Stopp: Während der Wiedergabe bekommt Live keine Extra-Last.
+  let readingChords = false;
+  const chordsPollMs = options.chordsPollMs ?? 4000;
+  const chordsTimer =
+    chordsPollMs > 0
+      ? setInterval(() => {
+          if (readingChords || !bridge.getStatus().connected || bridge.getTransport().isPlaying) return;
+          readingChords = true;
+          bridge
+            .refreshChordClips()
+            .catch(() => undefined) // alter Stand bleibt, nächster Versuch folgt
+            .finally(() => {
+              readingChords = false;
+            });
+        }, chordsPollMs)
+      : undefined;
   bridge.on('sectionClips', (clips) => {
     lastSectionClips = clips;
     if (lastCuePoints.length > 0) rebuildSongs();
@@ -827,6 +848,20 @@ export function createHostApp(options: HostAppOptions): HostApp {
     res.setHeader('Cache-Control', 'no-cache');
     res.json({ files: [...live.files, ...scan.files], invalid: scan.invalid, liveIgnored: live.ignored });
   });
+  /** Akkord-Spur sofort neu lesen (Knopf „Akkorde neu laden", auch während der Wiedergabe). */
+  app.post('/api/chords/refresh', async (_req, res) => {
+    if (!bridge.getStatus().connected) {
+      res.status(409).json({ error: 'Keine Verbindung zu Ableton Live' });
+      return;
+    }
+    try {
+      const clips = await bridge.refreshChordClips();
+      res.json({ clips: clips.length });
+    } catch (error) {
+      log(`Akkorde neu laden fehlgeschlagen: ${(error as Error).message}`);
+      res.status(504).json({ error: 'Ableton hat nicht geantwortet — bitte noch einmal versuchen' });
+    }
+  });
   /**
    * Akkorde aus den JSON-Dateien als Clips auf die Akkord-Spur in Live
    * schreiben (Spur wird bei Bedarf angelegt). Songs mit Clips bleiben unberührt.
@@ -934,6 +969,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
     engine,
     ready,
     close: async () => {
+      if (chordsTimer) clearInterval(chordsTimer);
       clock.stop();
       midi?.stop();
       sheetLibrary?.close();

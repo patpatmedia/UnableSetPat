@@ -13,6 +13,7 @@ import { resolveEntry, selectActiveSetlist, selectCurrentEntry, selectPlayingSon
 import { useChordCharts } from '../chords/useChordCharts.js';
 import { useWakeLock } from '../hooks/useWakeLock.js';
 import { FullscreenButton } from '../components/FullscreenButton.js';
+import { ChordsRefreshButton } from '../components/ChordsRefreshButton.js';
 import { ChordStrip } from '../components/ChordStrip.js';
 
 export function ChordsOnlyView() {
@@ -111,6 +112,7 @@ export function ChordsOnlyView() {
             </button>
           ))}
         </div>
+        <ChordsRefreshButton />
         <FullscreenButton />
         </div>
         </div>

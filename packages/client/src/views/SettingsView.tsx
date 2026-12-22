@@ -3,6 +3,7 @@
  * Clock-Aktionen, QR-Code für den schnellen Client-Zugang, Verbindungs-Infos.
  */
 
+import { ChordsRefreshButton } from '../components/ChordsRefreshButton.js';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
@@ -298,6 +299,11 @@ function ChordsToLive({ disabled }: { disabled: boolean }) {
   };
   return (
     <div className="flex flex-col gap-1 text-sm">
+      <ChordsRefreshButton withLabel />
+      <p className="mb-2 text-xs text-stage-muted">
+        Im Stopp übernimmt UnableSet Änderungen an der Spur „Chords" nach wenigen Sekunden von selbst, während der
+        Wiedergabe nur über diesen Knopf.
+      </p>
       <Button
         label={busy ? 'Läuft …' : 'Akkorde nach Ableton schreiben (Spur „Chords")'}
         testId="chords-to-live"

@@ -280,9 +280,36 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
   }
 
   async refreshChordClips(): Promise<CuePoint[]> {
-    const clips = await this.readClipsOfTracks(isChordsTrackName, true);
+    const clips = await this.readChordClips();
     this.emit('chordClips', clips);
     return clips;
+  }
+
+  /**
+   * Anders als bei Lyrics/Sections wirft ein Timeout oder eine unpassende
+   * Antwort: Die Spur wird regelmäßig gelesen, und ein verlorenes Paket darf
+   * die Akkorde nicht leeren oder verschieben.
+   */
+  private async readChordClips(): Promise<CuePoint[]> {
+    const trackNames = await this.request(OSC_ADDR.song.getTrackNames);
+    const clips: CuePoint[] = [];
+    for (let index = 0; index < trackNames.length; index++) {
+      const trackName = trackNames[index];
+      if (typeof trackName !== 'string' || !isChordsTrackName(trackName)) continue;
+      const names = await this.request(OSC_ADDR.track.getArrangementClipNames, [index]);
+      const starts = await this.request(OSC_ADDR.track.getArrangementClipStarts, [index]);
+      const lengths = await this.request(OSC_ADDR.track.getArrangementClipLengths, [index]);
+      const consistent = [names, starts, lengths].every(
+        (values) => values[0] === index && values.length === names.length,
+      );
+      if (!consistent) throw new Error('Akkord-Spur hat sich während des Lesens geändert');
+      for (let i = 1; i < names.length; i++) {
+        const [name, start, length] = [names[i], starts[i], lengths[i]];
+        if (typeof name !== 'string' || typeof start !== 'number') continue;
+        clips.push({ name, timeBeats: start, ...(typeof length === 'number' ? { lengthBeats: length } : {}) });
+      }
+    }
+    return clips.sort((a, b) => a.timeBeats - b.timeBeats);
   }
 
   async writeChordClips(clips: ChordClipInput[]): Promise<ChordClipWriteResult> {
@@ -324,14 +351,13 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
   /** Arrangement-Clips (Name + Start) aller Tracks, deren Name passt — nach Zeit sortiert. */
   private async readClipsOfTracks(
     matches: (trackName: string) => boolean,
-    withLengths = false,
   ): Promise<CuePoint[]> {
     const nameArgs = await this.request(OSC_ADDR.song.getTrackNames).catch(() => [] as unknown[]);
     const clips: CuePoint[] = [];
     for (let index = 0; index < nameArgs.length; index++) {
       const trackName = nameArgs[index];
       if (typeof trackName !== 'string' || !matches(trackName)) continue;
-      clips.push(...(await this.readArrangementClips(index, withLengths)));
+      clips.push(...(await this.readArrangementClips(index)));
     }
     clips.sort((a, b) => a.timeBeats - b.timeBeats);
     return clips;
@@ -341,23 +367,19 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
    * AbletonOSC liefert Namen und Startzeiten über getrennte Adressen, jeweils
    * als `track_id, [wert, …]` in derselben Clip-Reihenfolge.
    */
-  private async readArrangementClips(trackIndex: number, withLengths = false): Promise<CuePoint[]> {
+  private async readArrangementClips(trackIndex: number): Promise<CuePoint[]> {
     const names = await this.request(OSC_ADDR.track.getArrangementClipNames, [trackIndex]).catch(
       () => [] as unknown[],
     );
     const starts = await this.request(OSC_ADDR.track.getArrangementClipStarts, [trackIndex]).catch(
       () => [] as unknown[],
     );
-    const lengths = withLengths
-      ? await this.request(OSC_ADDR.track.getArrangementClipLengths, [trackIndex]).catch(() => [] as unknown[])
-      : [];
     const clips: CuePoint[] = [];
     for (let i = 1; i < names.length && i < starts.length; i++) {
       const name = names[i];
       const start = starts[i];
-      const length = lengths[i];
       if (typeof name === 'string' && typeof start === 'number') {
-        clips.push({ name, timeBeats: start, ...(typeof length === 'number' ? { lengthBeats: length } : {}) });
+        clips.push({ name, timeBeats: start });
       }
     }
     return clips;

@@ -111,6 +111,8 @@ export type ServerMessage =
   | { type: 'midi'; midi: MidiState }
   | { type: 'projects'; projects: ProjectFileInfo[] }
   | { type: 'sheets'; sheets: SheetFile[] }
+  /** Akkord-Spur in Live hat sich geändert — Charts neu holen (`GET /api/chords`). */
+  | { type: 'chords' }
   | { type: 'shared'; values: Record<string, string | number | boolean> }
   | { type: 'pong'; id: number; sentAt: number; serverTime: number };
 
@@ -171,6 +173,7 @@ const SERVER_MESSAGE_TYPES = new Set([
   'midi',
   'projects',
   'sheets',
+  'chords',
   'shared',
   'pong',
 ]);

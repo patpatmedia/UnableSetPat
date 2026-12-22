@@ -97,7 +97,7 @@ interface AppState {
 
 const prefs = loadPrefs();
 
-export const useAppStore = create<AppState>((set) => ({
+export const useAppStore = create<AppState>((set, get) => ({
   connection: 'connecting',
   latencyMs: null,
   serverVersion: null,
@@ -157,12 +157,16 @@ export const useAppStore = create<AppState>((set) => ({
           sheets: message.state.sheets ?? [],
           shared: message.state.shared,
         });
+        // Während der Trennung können sich Akkorde geändert haben
+        get().bumpChordsRevision();
         break;
       case 'transport':
         set({ transport: message.transport, transportAt: performance.now() });
         break;
       case 'songs':
         set({ songs: message.songs });
+        // Verschobene Sections ändern auch die Charts aus der Akkord-Spur
+        get().bumpChordsRevision();
         break;
       case 'setlists':
         set({ setlists: message.setlists, activeSetlistId: message.activeSetlistId });
@@ -190,6 +194,9 @@ export const useAppStore = create<AppState>((set) => ({
         break;
       case 'sheets':
         set({ sheets: message.sheets });
+        break;
+      case 'chords':
+        get().bumpChordsRevision();
         break;
       case 'shared':
         set({ shared: message.values });

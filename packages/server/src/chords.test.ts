@@ -88,4 +88,37 @@ describe('chord charts on the host', () => {
     expect(charts.files[0].file).toMatch(/^live:/);
     expect(charts.files[0].chart.songId).toBeDefined();
   });
+
+  it('liest die Akkord-Spur im Stopp von selbst neu, beim Abspielen nur auf Knopfdruck', async () => {
+    const bridge = new FakeBridge();
+    bridge.cuePoints = [
+      { name: 'Neonlicht', timeBeats: 0, index: 0 },
+      { name: 'Ende', timeBeats: 32, index: 1 },
+    ];
+    app = createHostApp({ bridge, serverVersion: 'test', chordsPollMs: 10 });
+    await app.ready;
+    await new Promise<void>((resolve) => app!.httpServer.listen(0, resolve));
+    const url = `http://127.0.0.1:${(app.httpServer.address() as AddressInfo).port}/api/chords`;
+    await bridge.refreshCuePoints();
+    let notified = 0;
+    app.store.on('broadcast', (message) => {
+      if (message.type === 'chords') notified += 1;
+    });
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 80));
+
+    bridge.chordClips = [{ name: 'Am', timeBeats: 0, lengthBeats: 4 }];
+    await wait();
+    expect(notified).toBe(1); // nur bei echter Änderung, nicht bei jedem Lesen
+    expect(await (await fetch(url)).text()).toContain('"Am"');
+
+    bridge.transport.isPlaying = true;
+    bridge.chordClips = [{ name: 'F', timeBeats: 0, lengthBeats: 4 }];
+    await wait();
+    expect(notified).toBe(1);
+
+    const response = await fetch(`${url}/refresh`, { method: 'POST' });
+    expect(await response.json()).toEqual({ clips: 1 });
+    expect(notified).toBe(2);
+    expect(await (await fetch(url)).text()).toContain('"F"');
+  });
 });

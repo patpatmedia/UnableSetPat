@@ -184,3 +184,13 @@ test('Laufband: läuft beim Abspielen, nach Stopp steht es exakt an der Host-Pos
   await expect(page.getByTestId('chord-strip')).toBeVisible();
   await expect.poll(async () => Math.abs((await x()) - stopped)).toBeLessThan(0.5);
 });
+
+test('Akkorde neu laden: Knopf liest die Akkord-Spur in Live und meldet Erfolg', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto('/?akkorde');
+  const button = page.getByTestId('chords-refresh');
+  await expect(button).toBeInViewport({ ratio: 1 });
+  await button.click();
+  await expect(button).toHaveAttribute('data-status', 'ok');
+  await expect(button).toHaveAttribute('data-status', 'idle');
+});
