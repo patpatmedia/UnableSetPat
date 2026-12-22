@@ -17,7 +17,7 @@ export function ChordsOnlyView() {
   const position = useAppStore((s) => s.transport.positionBeats);
   const nashville = useAppStore((s) => s.chordsOnlyNashville);
   const setNashville = useAppStore((s) => s.setChordsOnlyNashville);
-  useWakeLock();
+  const wakeNeedsTap = useWakeLock();
 
   const song =
     (currentSongId ? songs.find((candidate) => candidate.id === currentSongId) : undefined) ??
@@ -62,6 +62,14 @@ export function ChordsOnlyView() {
         </div>
       </header>
       <ChordStrip big nashville={nashville} />
+      {wakeNeedsTap ? (
+        <p
+          className="pointer-events-none fixed inset-x-0 bottom-4 text-center text-base font-semibold text-stage-warn"
+          data-testid="wake-hint"
+        >
+          Einmal tippen, damit der Bildschirm anbleibt
+        </p>
+      ) : null}
       {connection !== 'open' ? (
         <p className="text-center text-sm font-bold text-stage-danger">Verbindung zum Host getrennt — Reconnect läuft …</p>
       ) : null}

@@ -72,3 +72,16 @@ test('Settings zeigen einen QR-Code, umschaltbar zwischen voller App und nur Akk
   await expect(qr).toHaveCount(1);
   await expect(qr.getByRole('link')).toHaveAttribute('href', /\?akkorde$/);
 });
+test('Akkord-Ansicht hält den Bildschirm auch ohne Wake-Lock-API wach (http im LAN)', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'wakeLock', { value: undefined, configurable: true });
+  });
+  await page.goto('/?akkorde');
+  await expect(page.getByTestId('wake-hint')).toBeVisible();
+  await page.getByTestId('chords-only-song').click();
+  await expect(page.getByTestId('wake-hint')).toHaveCount(0);
+  const video = page.getByTestId('wake-video');
+  // Kurz vor dem Ende wird zurückgespult, es läuft also dauerhaft weiter
+  await video.evaluate((el: HTMLVideoElement) => { el.currentTime = 25; });
+  await expect.poll(() => video.evaluate((el: HTMLVideoElement) => !el.paused && el.currentTime < 20)).toBe(true);
+});

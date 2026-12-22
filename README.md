@@ -72,7 +72,7 @@ Setlist — **ohne die Live-Session anzufassen** und **ohne Internetverbindung**
 - **QR-Code** + **mDNS** (`_unableset._tcp`) zum schnellen Verbinden,
   **TTS-Ansage** des Songtitels (In-Ear-Assistenz, lokal via Web Speech API)
 - **PWA**: installierbar (Add-to-Homescreen), Offline-Shell per Service
-  Worker, Screen-Wake-Lock; skaliert auf 2000+ Marker (E2E-getestet)
+  Worker, Screen-Wake-Lock (im LAN ohne HTTPS nach einmaligem Tippen); skaliert auf 2000+ Marker (E2E-getestet)
 - **Bühnentauglich**: Host crasht nie hart, Clients reconnecten automatisch
   mit vollem State-Snapshot, alles offline-first
 
