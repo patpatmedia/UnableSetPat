@@ -666,6 +666,165 @@ describe('SetlistEngine', () => {
     });
   });
 
+  describe('Absicherung für den Live-Betrieb', () => {
+    const loopFull = { enabled: false, count: 'infinite' as const, mode: 'full' as const };
+    // P[0,32) stoppt am Ende, G[32,16) loopt, N[48,64) = zwei Sections, L[200,16) loopt
+    const songP = makeSong('p', 0, 32, { stopAfter: true });
+    const songG = makeSong('g', 32, 16, {
+      sections: [{ id: 'g#0', name: 'Gebet', startBeat: 32, lengthBeats: 16, loop: loopFull }],
+    });
+    const songN = makeSong('n', 48, 64, {
+      sections: [makeSection('n#0', 48, 32), makeSection('n#1', 80, 32)],
+    });
+    const songL = makeSong('l', 200, 16, {
+      sections: [{ id: 'l#0', name: 'Gebet 2', startBeat: 200, lengthBeats: 16, loop: loopFull }],
+    });
+    const songs = [songP, songG, songN, songL];
+
+    function withLocators(): void {
+      bridge.transport.launchQuantization = 4;
+      bridge.cuePoints = songs.map((song, index) => ({ name: song.id, timeBeats: song.startBeat, index }));
+    }
+
+    beforeEach(() => {
+      engine.setSongs(songs);
+      engine.setActiveSetlist({
+        id: 't', name: 'T', entries: songs.map((song) => ({ entryId: `e-${song.id}`, songId: song.id })),
+      });
+      bridge.actions = [];
+    });
+
+    it('Klick weiter nach vorn (Locator/Live) gilt nicht als Songende', () => {
+      tick(10);
+      tick(60.1); // aus P (stoppt am Ende) mitten in N gesprungen
+      expect(bridge.actions).not.toContain('stop');
+      expect(jumps()).toEqual([]);
+      expect(engine.getState().currentEntryId).toBe('e-n');
+      expect(engine.getState().playedEntryIds).toEqual([]);
+    });
+
+    it('Songende wird auch bei stockenden Meldungen (einige Beats) erkannt', () => {
+      tick(29);
+      tick(34);
+      expect(bridge.actions).toContain('stop');
+    });
+
+    it('anderer Song getappt, während der Sprung schon an Live übergeben ist: der letzte Tap gilt', () => {
+      withLocators();
+      tick(50, false);
+      tick(50);
+      engine.queue('p', 'e-p');
+      tick(50.2);
+      expect(bridge.actions).toContain('jump:0');
+      engine.queue('l', 'e-l');
+      tick(50.4);
+      expect(bridge.actions.filter((a) => a.startsWith('jump:'))).toEqual(['jump:0', 'jump:3']);
+      tick(200.1);
+      expect(engine.getState().currentEntryId).toBe('e-l');
+      expect(engine.getState().queued).toBeUndefined();
+    });
+
+    it('denselben Song doppelt getappt: der Sprung wird nicht zweimal gesendet', () => {
+      withLocators();
+      tick(50, false);
+      tick(50);
+      engine.queue('l', 'e-l');
+      tick(50.2);
+      engine.queue('l', 'e-l');
+      tick(50.4);
+      expect(bridge.actions.filter((a) => a.startsWith('jump:'))).toEqual(['jump:3']);
+    });
+
+    it('Host-Sprung knapp vor den Songanfang löst weder STOP noch Loop des Nachbarn aus', () => {
+      for (const [target, start] of [['g', 32], ['n', 48]] as const) {
+        tick(8, false);
+        tick(8.2); // P stoppt am Ende (32), G davor loopt bis 48
+        bridge.actions = [];
+        engine.queue(target, `e-${target}`);
+        let position = 8.2;
+        while (jumps().length === 0 && position < 20) tick((position += 0.2));
+        expect(jumps()).toHaveLength(1);
+        tick(start - 0.15);
+        tick(start - 0.05);
+        tick(start + 0.15);
+        tick(start + 0.35);
+        expect(bridge.actions).not.toContain('stop');
+        expect(engine.getState().currentEntryId).toBe(`e-${target}`);
+        expect(engine.getState().loopSectionId).toBe(target === 'g' ? 'g#0' : undefined);
+      }
+    });
+
+    it('Stop im Loop, denselben Song antippen, Play: der Auto-Loop greift wieder', () => {
+      tick(33);
+      expect(engine.getState().loopSectionId).toBe('g#0');
+      tick(36, false);
+      engine.queue('g', 'e-g');
+      engine.startPlayback('play');
+      tick(32.1);
+      tick(32.3);
+      expect(engine.getState().loopSectionId).toBe('g#0');
+      expect(bridge.loop.enabled).toBe(true);
+    });
+
+    it('nach „Loop beenden" denselben Song neu gestartet: der Auto-Loop greift wieder', () => {
+      withLocators();
+      tick(33);
+      engine.loopSection('g', 'g#0', false);
+      tick(34);
+      engine.queue('g', 'e-g');
+      tick(34.2);
+      tick(35.9);
+      tick(32.1);
+      tick(32.3);
+      expect(engine.getState().queued).toBeUndefined();
+      expect(engine.getState().loopSectionId).toBe('g#0');
+    });
+
+    it('Loop per Klick in Live verlassen: der nächste Auto-Loop greift trotzdem', () => {
+      tick(33);
+      tick(90);
+      expect(engine.getState().loopSectionId).toBeUndefined();
+      expect(bridge.loop.enabled).toBe(false);
+      tick(200.1);
+      expect(engine.getState().loopSectionId).toBe('l#0');
+      tick(32.1); // zurück in einen früheren Auto-Loop
+      expect(engine.getState().loopSectionId).toBe('g#0');
+      expect(bridge.loop).toEqual({ start: 32, length: 16, enabled: true });
+    });
+
+    it('doppeltes Play (Doppeltipp, prellendes Pedal) startet nur einmal', () => {
+      withLocators();
+      tick(90, false);
+      engine.queue('n', 'e-n');
+      bridge.actions = [];
+      bridge.startPlaying = () => void bridge.actions.push('start'); // Live meldet den Start verzögert
+      engine.startPlayback('play');
+      engine.startPlayback('play');
+      expect(bridge.actions.filter((a) => a === 'start')).toHaveLength(1);
+      expect(bridge.actions.filter((a) => a.startsWith('jump:'))).toHaveLength(1);
+    });
+
+    it('Pre-Roll in eine Loop-Section hinein bleibt dort nicht hängen', () => {
+      const mixed = makeSong('m', 300, 32, {
+        sections: [
+          { id: 'm#0', name: 'Gebet', startBeat: 300, lengthBeats: 16, loop: loopFull },
+          makeSection('m#1', 316, 16),
+        ],
+      });
+      engine.setSongs([...songs, mixed]);
+      engine.setPreRoll(1);
+      tick(90, false);
+      engine.queue('m', undefined, 'm#1');
+      engine.startPlayback('play');
+      tick(312.1);
+      tick(312.3);
+      expect(engine.getState().loopSectionId).toBeUndefined();
+      tick(316.1);
+      tick(301); // später regulär im Gebet: Loop greift
+      expect(engine.getState().loopSectionId).toBe('m#0');
+    });
+  });
+
   describe('Rückwärts-Sprung über die Loop-Klammer', () => {
     beforeEach(() => {
       tick(20);

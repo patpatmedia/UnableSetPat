@@ -63,6 +63,15 @@ const FALLBACK_GRACE_BEATS = 0.5;
 const DEFAULT_TICK_SECONDS = 0.1;
 /** Größte Ziel-Verschiebung; mehr deutet auf gestörte Meldungen hin. */
 const MAX_PHASE_OFFSET_BEATS = 1;
+/**
+ * Größere Vorwärts-Schritte zwischen zwei Meldungen sind kein Abspielen,
+ * sondern ein Klick in Live, ein Locator-Sprung oder eine Verbindungspause:
+ * Dann darf das übersprungene Songende weder stoppen noch weiterspringen.
+ * Kurze Aussetzer (einige Sekunden) bleiben darunter.
+ */
+const SEEK_BEATS = 8;
+/** Ein zweites Play in dieser Zeit ist ein Doppeltipp (Live hat den Start noch nicht gemeldet). */
+const DOUBLE_START_MS = 500;
 /** So lange darf Live nach einem Start aus dem Stand brauchen, bis der Folgesprung verfällt. */
 const PENDING_START_MS = 2000;
 
@@ -117,6 +126,14 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
    * Verfällt, wenn der Start ausbleibt — nie mitten im laufenden Playback.
    */
   private pendingStart: { beats: number; until: number } | null = null;
+  /**
+   * Ziel eines Host-Sprungs, der wegen der Raster-Korrektur kurz davor landet.
+   * Bis es erreicht ist, zählt das Ziel als Position — sonst gälte der
+   * Nachbar davor als aktueller Song (dessen STOP bzw. Auto-Loop griffe).
+   */
+  private landingBeats: number | null = null;
+  /** Letzter Start aus dem Stand (gegen doppeltes Play). */
+  private lastStart: { beats: number; at: number } | null = null;
 
   constructor(
     private readonly bridge: AbletonBridge,
@@ -313,6 +330,10 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       return;
     }
     this.cancelLoopJump();
+    // Anderes Ziel als der schon übergebene Sprung: neu übergeben, sonst landet
+    // Live erst beim alten Ziel. Gleiches Ziel nicht erneut senden — käme es
+    // nach der Taktgrenze an, spränge Live einen Takt später noch einmal.
+    if (this.armed && !this.armedMatches(songId, entryId, sectionId)) this.armed = null;
     this.pendingStart = null;
     this.state.queued = { songId, ...(entryId ? { entryId } : {}), ...(sectionId ? { sectionId } : {}) };
     this.emitChanged();
@@ -320,6 +341,16 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     if (!this.bridge.getTransport().isPlaying) {
       this.executeQueuedJump(timeSig);
     }
+  }
+
+  private armedMatches(songId: SongId, entryId?: string, sectionId?: string): boolean {
+    const queued = this.state.queued;
+    return (
+      this.armed?.kind === 'queued' &&
+      queued?.songId === songId &&
+      queued.entryId === entryId &&
+      queued.sectionId === sectionId
+    );
   }
 
   clearQueue(): void {
@@ -401,6 +432,12 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
    * - Gar kein Locator davor: continue_playing, dann springen.
    */
   private startAt(beats: number): void {
+    const last = this.lastStart;
+    if (last && last.beats === beats && Date.now() - last.at < DOUBLE_START_MS) {
+      this.log('Play ignoriert — Start läuft bereits');
+      return;
+    }
+    this.lastStart = { beats, at: Date.now() };
     const anchor = this.bridge
       .getCuePoints()
       .filter((cue) => cue.index !== undefined && cue.timeBeats <= beats + 1e-6)
@@ -513,6 +550,24 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     delete this.state.loopSectionId;
   }
 
+  /** Nach einem Sprung gilt jede Section als neu betreten — Auto-Loops greifen wieder. */
+  private forgetLoopHistory(): void {
+    this.lastSectionId = undefined;
+    this.loopDismissedId = undefined;
+  }
+
+  /**
+   * Sprung ausgeführt: Auto-Loops wieder scharf. Ausnahme ist eine Loop-Section,
+   * in der nur der Pre-Roll beginnt — sie würde den Einzähler festhalten.
+   */
+  private enterFresh(target: Section | undefined, landedAt: number): void {
+    this.forgetLoopHistory();
+    if (!target || landedAt >= target.startBeat - MAX_PHASE_OFFSET_BEATS) return;
+    const song = findSongAtBeat(this.songs, landedAt);
+    const section = song ? sectionAtBeat(song, landedAt) : undefined;
+    if (section?.loop && section.id !== target.id) this.loopDismissedId = section.id;
+  }
+
   // -------------------------------------------------------------------------
   // Tick (aus Bridge-Transport-Events)
   // -------------------------------------------------------------------------
@@ -536,7 +591,12 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       }
 
       const prev = this.prevPositionBeats;
-      const now = transport.positionBeats;
+      let now = transport.positionBeats;
+      if (this.landingBeats !== null) {
+        const before = this.landingBeats - now;
+        if (before > 0 && before <= MAX_PHASE_OFFSET_BEATS + EPSILON) now = this.landingBeats;
+        else this.landingBeats = null;
+      }
       this.prevPositionBeats = now;
       let jumped = false;
       const delta = now - prev;
@@ -583,7 +643,10 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
         }
 
         // 2) Songende erreicht → Autoplay/STOP über die Setlist-Reihenfolge
-        if (!jumped && !this.armed) {
+        //    (weit nach vorn gesetzt ist kein Songende: dort normal weitermachen)
+        const seeked = delta > SEEK_BEATS;
+        if (seeked) this.loopEndPending = undefined;
+        if (!jumped && !this.armed && !seeked) {
           // Ein Section-Loop am Songende (z. B. „Gebet +LOOPFULL") wirft den
           // Playhead zurück; Live meldet beim Umlauf mitunter genau die
           // End-Position. Erst die nächste Meldung entscheidet: zurück im
@@ -766,7 +829,18 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       if (this.loopDismissedId !== section?.id) this.loopDismissedId = undefined;
     }
 
-    const looped = this.state.loopSectionId ? this.sectionById(this.state.loopSectionId) : undefined;
+    let looped = this.state.loopSectionId ? this.sectionById(this.state.loopSectionId) : undefined;
+    // Loop verlassen (Klick in Live): Er darf den nächsten Auto-Loop nicht blockieren
+    const leftBehind = looped !== undefined && now > looped.startBeat + looped.lengthBeats + FALLBACK_GRACE_BEATS;
+    const otherAutoLoop =
+      looped !== undefined && section?.loop !== undefined &&
+      section.id !== looped.id && section.id !== this.loopDismissedId;
+    if (leftBehind || otherAutoLoop) {
+      this.clearSectionLoop();
+      this.loopDismissedId = undefined;
+      looped = undefined;
+      this.emitChanged();
+    }
     if (looped) {
       const end = looped.startBeat + looped.lengthBeats;
       const inside = (beats: number) => beats >= looped.startBeat - EPSILON && beats < end + EPSILON;
@@ -882,6 +956,8 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   private completeArmedJump(armed: ArmedJump): void {
     this.armed = null;
     if (armed.viaLoop) this.bridge.setLoopEnabled(false);
+    const jumpedTo = armed.kind === 'queued' ? this.state.queued?.sectionId : undefined;
+    this.enterFresh(jumpedTo ? this.sectionById(jumpedTo) : undefined, armed.target);
     if (armed.kind === 'autoplay') {
       if (armed.endingEntryId) this.markPlayed(armed.endingEntryId, true);
     } else {
@@ -994,6 +1070,11 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     this.clearSectionLoop();
     const beats = Math.max(0, target + phaseOffsetBeats);
     this.teleport(beats);
+    if (beats < target) {
+      this.landingBeats = target;
+      this.prevPositionBeats = target;
+    }
+    this.enterFresh(section, beats);
     if (queued.entryId) this.state.currentEntryId = queued.entryId;
     else {
       const match = this.playableEntries().find((candidate) => candidate.songId === song.id);
@@ -1019,6 +1100,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
 
   /** Position setzen, ohne dass der eigene Grenz-Check den Sprung doppelt sieht. */
   private teleport(beats: number): void {
+    this.landingBeats = null;
     this.prevPositionBeats = beats;
     this.bridge.setSongPosition(beats);
   }
