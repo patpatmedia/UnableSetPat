@@ -180,6 +180,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       case 'tracks':
         set({ tracks: message.tracks });
         break;
+      case 'trackVolumes': {
+        const changed = new Map(message.volumes.map(({ index, volume }) => [index, volume]));
+        set({
+          tracks: get().tracks.map((track) => {
+            const volume = changed.get(track.index);
+            return volume === undefined ? track : { ...track, volume };
+          }),
+        });
+        break;
+      }
       case 'clockRules':
         set({ clockRules: message.rules });
         break;

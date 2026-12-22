@@ -277,7 +277,24 @@ export function createHostApp(options: HostAppOptions): HostApp {
       if (lastCuePoints.length > 0) rebuildSongs();
     }
   });
+  // Fader-Bewegungen bündeln: Automation meldet jeden Zwischenwert, für die
+  // Anzeige reichen 10 Updates pro Sekunde.
+  const movedVolumes = new Map<number, number>();
+  let volumeTimer: NodeJS.Timeout | null = null;
+  bridge.on('trackVolume', (index, volume) => {
+    const track = lastTracks[index];
+    if (!track || track.volume === volume) return;
+    lastTracks = lastTracks.map((other) => (other === track ? { ...track, volume } : other));
+    movedVolumes.set(index, volume);
+    volumeTimer ??= setTimeout(() => {
+      volumeTimer = null;
+      if (movedVolumes.size === 0) return;
+      store.setTrackVolumes([...movedVolumes].map(([i, value]) => ({ index: i, volume: value })));
+      movedVolumes.clear();
+    }, 100);
+  });
   bridge.on('tracks', (tracks) => {
+    movedVolumes.clear();
     lastTracks = tracks;
     store.setTracks(tracks);
     updateGuides();
@@ -978,6 +995,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
     ready,
     close: async () => {
       if (chordsTimer) clearInterval(chordsTimer);
+      if (volumeTimer) clearTimeout(volumeTimer);
       clock.stop();
       midi?.stop();
       sheetLibrary?.close();

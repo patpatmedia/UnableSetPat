@@ -202,7 +202,7 @@ test('Performance-Ansicht zeigt unten die ersten Spuren aus Ableton', async ({ p
     const server = ws.connectToServer();
     server.onMessage((raw) => {
       const message = JSON.parse(String(raw));
-      const tracks = names.map((name, index) => ({ index, name, volume: 0.85, mute: false, solo: false }));
+      const tracks = names.map((name, index) => ({ index, name, volume: [0, 0.1, 0.3, 0.5, 0.7, 0.85, 1, 0, 0][index], mute: false, solo: false }));
       if (message.type === 'snapshot') message.state.tracks = tracks;
       if (message.type === 'tracks') message.tracks = tracks;
       ws.send(JSON.stringify(message));
@@ -215,6 +215,10 @@ test('Performance-Ansicht zeigt unten die ersten Spuren aus Ableton', async ({ p
     const items = page.getByTestId('track-labels').getByRole('listitem');
     await expect(items).toHaveCount(8);
     await expect(items.nth(3).locator('p')).toHaveText(['4', 'STUTTERPAD']);
+    // Fader-Stand als Füllung, ganz zu = dunkel wie bisher
+    await expect(items.nth(0)).toHaveAttribute('data-level', '0.00');
+    await expect(items.nth(0).locator('div')).toHaveCSS('opacity', '0');
+    await expect(items.nth(3)).toHaveAttribute('data-level', '0.50');
     // Alle in einer Reihe, unterhalb von Play/Stop
     const [first, last, play] = await Promise.all(
       [items.first(), items.last(), page.getByTestId('btn-play')].map((locator) => locator.boundingBox()),
@@ -232,4 +236,21 @@ test('Performance-Ansicht zeigt unten die ersten Spuren aus Ableton', async ({ p
   await page.reload();
   await expect(page.getByTestId('btn-play')).toBeVisible();
   await expect(page.getByTestId('track-labels')).toHaveCount(0);
+});
+
+test('Spuren-Leiste folgt dem Fader live, ohne Neuladen', async ({ page, context }) => {
+  await page.goto('/');
+  await page.getByTestId('tab-performance').click();
+  const first = page.getByTestId('track-labels').getByRole('listitem').first();
+  await expect(first).toHaveAttribute('data-level', '0.85');
+  const mixer = await context.newPage();
+  await mixer.goto('/');
+  await mixer.getByTestId('tab-mixer').click();
+  const fader = mixer.getByTestId('track-0').getByRole('slider');
+  await fader.fill('0.3');
+  await expect(first).toHaveAttribute('data-level', '0.30');
+  await fader.fill('0');
+  await expect(first).toHaveAttribute('data-level', '0.00');
+  await fader.fill('0.85');
+  await expect(first).toHaveAttribute('data-level', '0.85');
 });

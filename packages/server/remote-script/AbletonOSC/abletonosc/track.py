@@ -6,6 +6,7 @@ class TrackHandler(AbletonOSCHandler):
     def __init__(self, manager):
         super().__init__(manager)
         self.class_identifier = "track"
+        self.mixer_listeners = {}
 
     def init_api(self):
         def create_track_callback(func: Callable,
@@ -268,34 +269,48 @@ class TrackHandler(AbletonOSCHandler):
         self.logger.debug("Getting property for %s: %s = %s" % (self.class_identifier, prop, parameter_object.value))
         return parameter_object.value,
 
+    # UnableSet: Mixer-Listener getrennt verwalten und das Parameter-Objekt merken.
+    # Nach dem Einfügen/Löschen von Spuren zeigt derselbe Index auf eine andere Spur;
+    # der alte Listener muss trotzdem an seinem ursprünglichen Objekt abgemeldet werden.
     def _start_mixer_listen(self, target, prop, params: Optional[Tuple] = ()) -> None:
         parameter_object = getattr(target.mixer_device, prop)
         def property_changed_callback():
             value = parameter_object.value
-            self.logger.info("Property %s changed of %s %s: %s" % (prop, self.class_identifier, str(params), value))
+            # debug statt info: Fader-Automation meldet viele Werte pro Sekunde
+            self.logger.debug("Property %s changed of %s %s: %s" % (prop, self.class_identifier, str(params), value))
             osc_address = "/live/%s/get/%s" % (self.class_identifier, prop)
             self.osc_server.send(osc_address, (*params, value,))
 
         listener_key = (prop, tuple(params))
-        if listener_key in self.listener_functions:
-            self._stop_mixer_listen(target, prop, params)
+        if listener_key in self.mixer_listeners:
+            self._remove_mixer_listener(listener_key)
 
         self.logger.info("Adding listener for %s %s, property: %s" % (self.class_identifier, str(params), prop))
 
         parameter_object.add_value_listener(property_changed_callback)
-        self.listener_functions[listener_key] = property_changed_callback
+        self.mixer_listeners[listener_key] = (parameter_object, property_changed_callback)
         #--------------------------------------------------------------------------------
         # Immediately send the current value
         #--------------------------------------------------------------------------------
         property_changed_callback()
 
     def _stop_mixer_listen(self, target, prop, params: Optional[Tuple[Any]] = ()) -> None:
-        parameter_object = getattr(target.mixer_device, prop)
         listener_key = (prop, tuple(params))
-        if listener_key in self.listener_functions:
+        if listener_key in self.mixer_listeners:
             self.logger.info("Removing listener for %s %s, property %s" % (self.class_identifier, str(params), prop))
-            listener_function = self.listener_functions[listener_key]
-            parameter_object.remove_value_listener(listener_function)
-            del self.listener_functions[listener_key]
+            self._remove_mixer_listener(listener_key)
         else:
             self.logger.warning("No listener function found for property: %s (%s)" % (prop, str(params)))
+
+    def _remove_mixer_listener(self, listener_key) -> None:
+        parameter_object, listener_function = self.mixer_listeners.pop(listener_key)
+        try:
+            parameter_object.remove_value_listener(listener_function)
+        except Exception as e:
+            # Spur wurde inzwischen gelöscht
+            self.logger.info("Exception whilst removing listener (likely benign): %s" % e)
+
+    def _clear_listeners(self):
+        super()._clear_listeners()
+        for listener_key in list(self.mixer_listeners):
+            self._remove_mixer_listener(listener_key)

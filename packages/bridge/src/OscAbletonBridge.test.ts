@@ -335,6 +335,32 @@ describe('OscAbletonBridge (Integration, UDP localhost)', () => {
     expect(simulator.tracks[0].solo).toBe(true);
   });
 
+  it('meldet Fader-Bewegungen aus Live ohne Polling', async () => {
+    const { bridge, simulator } = await setup();
+    await bridge.connect();
+    await waitForConnected(bridge);
+    // Fader von Spur 1 bewegt sich, während die Spuren gelesen werden:
+    // die ungefragte Meldung darf nicht als Antwort für Spur 0 gelten
+    const reading = bridge.refreshTracks();
+    const push = setInterval(() => {
+      (bridge as unknown as { onMessage(packet: unknown): void }).onMessage({
+        address: '/live/track/get/volume',
+        args: [{ type: 'i', value: 1 }, { type: 'f', value: 0.7 }],
+      });
+    }, 0);
+    const tracks = await reading;
+    clearInterval(push);
+    expect(tracks[0].volume).toBeCloseTo(0.85, 5);
+
+    // Erst wenn die Listener stehen (Live schickt dann den aktuellen Stand)
+    await waitFor<void>((resolve) => bridge.on('trackVolume', (index) => index === 0 && resolve()));
+    const moved = waitFor<number>((resolve) =>
+      bridge.on('trackVolume', (index, volume) => index === 0 && volume < 0.5 && resolve(volume)),
+    );
+    simulator.setTrackVolume(0, 0.25);
+    expect(await moved).toBe(0.25);
+  });
+
   it('setzt das Loop-Bracket für Section-Loops', async () => {
     const { bridge, simulator } = await setup();
     await bridge.connect();

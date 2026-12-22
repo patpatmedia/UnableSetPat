@@ -54,6 +54,8 @@ export interface AbletonBridgeEvents {
   songLength: [number];
   /** Track-Liste (Mixer) wurde (neu) gelesen. */
   tracks: [TrackInfo[]];
+  /** Fader-Stand einer Spur (Track-Index, 0–1), z. B. weil er in Live bewegt wurde. */
+  trackVolume: [number, number];
   /** Status gespiegelter Backup-Rigs (nur MirrorBridge, M6). */
   mirrors: [MirrorTargetStatus[]];
   /** Nicht-fataler Fehler (nur Logging — die Show läuft weiter). */

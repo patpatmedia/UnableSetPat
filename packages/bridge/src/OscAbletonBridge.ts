@@ -15,6 +15,7 @@ import type { OscPacket, UDPPort } from 'osc';
 import {
   ABLETON_OSC_DEFAULT_RECEIVE_PORT,
   ABLETON_OSC_DEFAULT_SEND_PORT,
+  LABELED_TRACK_COUNT,
   OSC_ADDR,
   OSC_LISTEN_PROPS,
   oscStartListen,
@@ -51,6 +52,8 @@ export interface OscAbletonBridgeOptions {
 }
 
 interface PendingRequest {
+  /** Nur Antworten zu dieser Spur annehmen (Fader-Meldungen kommen auch ungefragt). */
+  trackIndex?: number;
   resolve: (args: unknown[]) => void;
   timer: NodeJS.Timeout;
 }
@@ -114,6 +117,8 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
   private positionTimer: NodeJS.Timeout | null = null;
   private positionPinBeats: number | null = null;
   private positionPinSetAt = 0;
+  /** Anzahl der Spuren (von vorn), deren Fader Live gerade meldet. */
+  private volumeListeners = 0;
   private readonly pending = new Map<string, PendingRequest[]>();
 
   constructor(options: OscAbletonBridgeOptions = {}) {
@@ -198,6 +203,7 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
       for (const prop of OSC_LISTEN_PROPS) {
         this.send(oscStopListen(prop));
       }
+      for (let i = 0; i < this.volumeListeners; i++) this.send(OSC_ADDR.track.stopListenVolume, [i]);
     }
     for (const queue of this.pending.values()) {
       for (const request of queue) clearTimeout(request.timer);
@@ -407,6 +413,10 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
       });
     }
     this.emit('tracks', tracks);
+    // Live meldet Fader-Bewegungen dann von selbst (kein Polling) und schickt
+    // sofort den aktuellen Stand. Erneutes Anmelden ersetzt den alten Listener.
+    this.volumeListeners = Math.min(numTracks, LABELED_TRACK_COUNT);
+    for (let i = 0; i < this.volumeListeners; i++) this.send(OSC_ADDR.track.startListenVolume, [i]);
     return tracks;
   }
 
@@ -574,6 +584,7 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
           reject(new Error(`Timeout für ${address}`));
         }, timeoutMs),
       };
+      if (address === OSC_ADDR.track.getVolume) entry.trackIndex = Number(args[0]);
       queue.push(entry);
       this.pending.set(address, queue);
       this.send(address, args);
@@ -585,8 +596,9 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
 
     // Ausstehende Anfrage mit derselben Adresse auflösen (FIFO) …
     const queue = this.pending.get(packet.address);
-    if (queue && queue.length > 0) {
-      const entry = queue.shift() as PendingRequest;
+    const match = queue?.findIndex((entry) => entry.trackIndex === undefined || entry.trackIndex === values[0]) ?? -1;
+    if (queue && match >= 0) {
+      const [entry] = queue.splice(match, 1);
       clearTimeout(entry.timer);
       entry.resolve(values);
     }
@@ -643,6 +655,11 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
       case OSC_ADDR.song.getSongLength:
         if (typeof first === 'number' && first > 0) {
           this.emit('songLength', first);
+        }
+        break;
+      case OSC_ADDR.track.getVolume:
+        if (typeof first === 'number' && typeof values[1] === 'number') {
+          this.emit('trackVolume', first, values[1]);
         }
         break;
       default:

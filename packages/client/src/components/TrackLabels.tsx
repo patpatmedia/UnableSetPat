@@ -1,31 +1,49 @@
 /**
  * Die ersten 8 Spuren aus Ableton als Leiste (Performance-Ansicht, unter Play/Stop):
- * oben die Nummer vom Anfang des Spurnamens, darunter der Name. Nur Anzeige.
+ * oben die Nummer vom Anfang des Spurnamens, darunter der Name. Der Kasten füllt
+ * sich hellblau bis zum Fader-Stand in Live; ganz zu (−∞ dB) bleibt er dunkel.
+ * Nur Anzeige.
  */
 
+import { memo } from 'react';
+import { LABELED_TRACK_COUNT, type TrackInfo } from '@unableset/shared';
 import { useAppStore } from '../store.js';
 import { splitTrackLabel } from '../trackLabel.js';
-
-const TRACK_COUNT = 8;
 
 export function TrackLabels() {
   const tracks = useAppStore((s) => s.tracks);
   if (tracks.length === 0) return null;
   return (
     <ul className="grid grid-cols-8 gap-1 sm:gap-2" aria-label="Spuren 1 bis 8" data-testid="track-labels">
-      {tracks.slice(0, TRACK_COUNT).map((track) => {
-        const { number, name } = splitTrackLabel(track.name);
-        return (
-          <li
-            key={track.index}
-            title={track.name}
-            className="min-w-0 rounded-lg border border-stage-border bg-stage-surface px-0.5 py-2 text-center sm:px-1"
-          >
-            <p className="text-3xl font-black leading-none tabular-nums text-stage-accent">{number || '\u00a0'}</p>
-            <p className="mt-1 line-clamp-2 break-words text-[9px] font-semibold leading-tight sm:text-sm">{name}</p>
-          </li>
-        );
-      })}
+      {tracks.slice(0, LABELED_TRACK_COUNT).map((track) => (
+        <TrackLabel key={track.index} track={track} />
+      ))}
     </ul>
   );
 }
+
+/** memo: Bewegt sich ein Fader, wird nur sein Kasten neu gezeichnet. */
+const TrackLabel = memo(function TrackLabel({ track }: { track: TrackInfo }) {
+  const { number, name } = splitTrackLabel(track.name);
+  const level = Math.min(1, Math.max(0, track.volume));
+  return (
+    <li
+      title={track.name}
+      data-level={level.toFixed(2)}
+      className={`relative min-w-0 overflow-hidden rounded-lg border bg-stage-surface px-0.5 py-2 text-center sm:px-1 ${
+        level > 0 ? 'border-stage-accent/70' : 'border-stage-border'
+      }`}
+    >
+      {/* transform/opacity: läuft über die Grafikkarte, ohne neues Layout */}
+      <div
+        aria-hidden
+        className="absolute inset-0 origin-bottom bg-stage-accent transition-[transform,opacity] duration-100 ease-linear"
+        style={{ transform: `scaleY(${level})`, opacity: level > 0 ? 0.15 + 0.3 * level : 0 }}
+      />
+      <p className={`relative text-3xl font-black leading-none tabular-nums ${level > 0 ? 'text-stage-text' : 'text-stage-accent'}`}>
+        {number || '\u00a0'}
+      </p>
+      <p className="relative mt-1 line-clamp-2 break-words text-[9px] font-semibold leading-tight sm:text-sm">{name}</p>
+    </li>
+  );
+});

@@ -176,6 +176,13 @@ export class HostStore extends EventEmitter<HostStoreEvents> {
     this.emit('broadcast', { type: 'tracks', tracks });
   }
 
+  /** Bewegte Fader übernehmen; an die Clients gehen nur die Änderungen. */
+  setTrackVolumes(volumes: { index: number; volume: number }[]): void {
+    const changed = new Map(volumes.map(({ index, volume }) => [index, volume]));
+    this.tracks = this.tracks.map((track) => ({ ...track, volume: changed.get(track.index) ?? track.volume }));
+    this.emit('broadcast', { type: 'trackVolumes', volumes });
+  }
+
   setClockRules(rules: ClockRule[]): void {
     this.clockRules = rules;
     this.emit('broadcast', { type: 'clockRules', rules });

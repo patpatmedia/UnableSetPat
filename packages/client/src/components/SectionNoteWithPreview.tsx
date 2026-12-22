@@ -109,10 +109,11 @@ export function SectionNoteWithPreview({
 
   return (
     // Die Vorschau liegt absolut über der rechten Seite und nimmt keinen Platz im
-    // Layout ein: beim Ein-/Ausblenden verschiebt sich darunter nichts. Rechts
-    // ist für sie immer Platz freigehalten (ab sm), damit sie die Notiz nicht verdeckt.
+    // Layout ein: beim Ein-/Ausblenden verschiebt sich darunter nichts. Hat
+    // die nächste Section eine Notiz, bleibt rechts von Anfang an Platz für sie frei
+    // (ab sm) — sonst würde der Text zur Hälfte umbrechen. Ohne Vorschau: volle Breite.
     <div className="relative">
-      <div className="relative min-w-0 sm:pr-[calc(min(33.333%,20rem)+1rem)]">
+      <div className={`relative min-w-0 ${preview.next ? 'sm:pr-[calc(min(33.333%,20rem)+1rem)]' : ''}`}>
         <div ref={currentRef}>{children}</div>
         <div ref={ghostRef} aria-hidden inert className="pointer-events-none absolute inset-x-0 top-0" />
       </div>

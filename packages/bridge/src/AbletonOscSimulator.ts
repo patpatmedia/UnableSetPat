@@ -188,6 +188,14 @@ export class AbletonOscSimulator {
     this.pushToListeners('tempo', [F(tempo)]);
   }
 
+  /** Fader in „Live" bewegen — meldet sich wie AbletonOSC bei den Listenern. */
+  setTrackVolume(index: number, volume: number): void {
+    this.tracks[index].volume = volume;
+    for (const listener of this.listeners.get(`volume/${index}`)?.values() ?? []) {
+      this.port.send({ address: OSC_ADDR.track.getVolume, args: [I(index), F(volume)] }, listener.address, listener.port);
+    }
+  }
+
   private pushToListeners(prop: string, args: OscTypedArg[]): void {
     const registered = this.listeners.get(prop);
     if (!registered) return;
@@ -218,6 +226,22 @@ export class AbletonOscSimulator {
     }
 
     switch (msg.address) {
+      case OSC_ADDR.track.startListenVolume:
+      case OSC_ADDR.track.stopListenVolume: {
+        const index = arg(0);
+        if (typeof index !== 'number' || !this.tracks[index]) break;
+        const registered = this.listeners.get(`volume/${index}`) ?? new Map<string, Listener>();
+        this.listeners.set(`volume/${index}`, registered);
+        const key = `${info.address}:${info.port}`;
+        if (msg.address === OSC_ADDR.track.stopListenVolume) {
+          registered.delete(key);
+          break;
+        }
+        registered.set(key, { address: info.address, port: info.port });
+        // Wie AbletonOSC: beim Anmelden sofort den aktuellen Wert schicken
+        reply(OSC_ADDR.track.getVolume, [I(index), F(this.tracks[index].volume)]);
+        break;
+      }
       case OSC_ADDR.test:
         reply(OSC_ADDR.test, [S('ok')]);
         break;
@@ -363,7 +387,7 @@ export class AbletonOscSimulator {
         const index = arg(0);
         const value = arg(1);
         if (typeof index === 'number' && typeof value === 'number' && this.tracks[index]) {
-          this.tracks[index].volume = value;
+          this.setTrackVolume(index, value);
         }
         break;
       }

@@ -252,36 +252,6 @@ export function PerformanceView() {
                   {program.title || 'Programmpunkt'}
                 </h2>
               </InlineEdit>
-              <InlineEdit
-                value={program.notes ?? ''}
-                editable={rehearsal}
-                multiline
-                placeholder="Notizen zum Programmpunkt"
-                className="mt-3"
-                inputClassName="text-xl"
-                testId="edit-program-notes"
-                onSave={(value) => activeSetlist && setProgramField(activeSetlist, program.entryId, 'notes', value)}
-              >
-                <p
-                  className="mt-3 whitespace-pre-line rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold"
-                  data-testid="performance-program-notes"
-                >
-                  {program.notes}
-                </p>
-              </InlineEdit>
-              <p className="mt-3 text-lg text-stage-muted" data-testid="performance-program-next">
-                {nextSongEntry ? (
-                  <>
-                    {transport.isPlaying ? 'Danach: ' : 'Play startet: '}
-                    <span className="font-semibold text-stage-text">{nextSongEntry.song.title}</span>
-                    {nextSongEntry.song.musicalKey ? (
-                      <span className="ml-2 font-bold text-stage-accent">{nextSongEntry.song.musicalKey}</span>
-                    ) : null}
-                  </>
-                ) : (
-                  'Kein Song mehr in der Setlist'
-                )}
-              </p>
             </div>
           ) : (
           <div className="min-w-0 flex-1">
@@ -311,6 +281,53 @@ export function PerformanceView() {
                 {display?.description ?? ''}
               </p>
             )}
+          </div>
+          )}
+          <div className="shrink-0 font-mono sm:text-right">
+            <LiveBarBeat />
+            <p className="mt-1 text-stage-muted tabular-nums">
+              {transport.bpm.toFixed(1)} BPM · {transport.timeSig[0]}/{transport.timeSig[1]} ·{' '}
+              {formatTimecode(transport.positionBeats, transport.bpm)}
+            </p>
+          </div>
+        </div>
+
+        {/* Notizen unter Titel und Taktzähler, damit sie die ganze Kartenbreite nutzen */}
+        {program ? (
+          <>
+            <InlineEdit
+              value={program.notes ?? ''}
+              editable={rehearsal}
+              multiline
+              placeholder="Notizen zum Programmpunkt"
+              className="mt-3"
+              inputClassName="text-xl"
+              testId="edit-program-notes"
+              onSave={(value) => activeSetlist && setProgramField(activeSetlist, program.entryId, 'notes', value)}
+            >
+              <p
+                className="mt-3 whitespace-pre-line rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold"
+                data-testid="performance-program-notes"
+              >
+                {program.notes}
+              </p>
+            </InlineEdit>
+            <p className="mt-3 text-lg text-stage-muted" data-testid="performance-program-next">
+              {nextSongEntry ? (
+                <>
+                  {transport.isPlaying ? 'Danach: ' : 'Play startet: '}
+                  <span className="font-semibold text-stage-text">{nextSongEntry.song.title}</span>
+                  {nextSongEntry.song.musicalKey ? (
+                    <span className="ml-2 font-bold text-stage-accent">{nextSongEntry.song.musicalKey}</span>
+                  ) : null}
+                </>
+              ) : (
+                'Kein Song mehr in der Setlist'
+              )}
+            </p>
+          </>
+        ) : (
+          <>
             <SectionNoteWithPreview song={progressSong} positionBeats={transport.positionBeats} isPlaying={transport.isPlaying}>
             {noteSection && (noteSection.note || canEditSection || openTarget) ? (
               <InlineEdit
@@ -385,16 +402,8 @@ export function PerformanceView() {
             ) : null}
             {display?.notes ? songNotesEdit : null}
             {display && afterwards ? afterwardsEdit : null}
-          </div>
-          )}
-          <div className="shrink-0 font-mono sm:text-right">
-            <LiveBarBeat />
-            <p className="mt-1 text-stage-muted tabular-nums">
-              {transport.bpm.toFixed(1)} BPM · {transport.timeSig[0]}/{transport.timeSig[1]} ·{' '}
-              {formatTimecode(transport.positionBeats, transport.bpm)}
-            </p>
-          </div>
-        </div>
+          </>
+        )}
 
         {currentSong && !program ? (
           <div className="mt-5">

@@ -58,6 +58,8 @@ const server = spawn(
     '--osc-listen-port', OSC_LISTEN_PORT,
     '--osc-remote-port', '0',
     '--data-dir', dataDir,
+    // Tests dürfen die echte Ableton-Library nicht anfassen
+    '--no-install-remote-script',
   ],
   { stdio: 'inherit' },
 );

@@ -105,6 +105,8 @@ export type ServerMessage =
   | { type: 'setlists'; setlists: Setlist[]; activeSetlistId: string }
   | { type: 'engine'; engine: EngineState }
   | { type: 'tracks'; tracks: TrackInfo[] }
+  /** Nur bewegte Fader — die volle Track-Liste wäre bei großen Sets zu schwer. */
+  | { type: 'trackVolumes'; volumes: { index: number; volume: number }[] }
   | { type: 'clockRules'; rules: ClockRule[] }
   | { type: 'bridge'; bridge: BridgeStatus }
   | { type: 'mirrors'; mirrors: MirrorTargetStatus[] }
@@ -167,6 +169,7 @@ const SERVER_MESSAGE_TYPES = new Set([
   'setlists',
   'engine',
   'tracks',
+  'trackVolumes',
   'clockRules',
   'bridge',
   'mirrors',

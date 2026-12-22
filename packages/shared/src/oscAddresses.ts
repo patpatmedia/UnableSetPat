@@ -49,12 +49,20 @@ export const OSC_ADDR = {
     createArrangementMidiClip: '/live/track/create_arrangement_midi_clip',
     getVolume: '/live/track/get/volume',
     setVolume: '/live/track/set/volume',
+    startListenVolume: '/live/track/start_listen/volume',
+    stopListenVolume: '/live/track/stop_listen/volume',
     getMute: '/live/track/get/mute',
     setMute: '/live/track/set/mute',
     getSolo: '/live/track/get/solo',
     setSolo: '/live/track/set/solo',
   },
 } as const;
+
+/**
+ * So viele Spuren (von vorn) zeigt die Leiste in der Performance-Ansicht. Nur
+ * für sie meldet Live Fader-Bewegungen von selbst.
+ */
+export const LABELED_TRACK_COUNT = 8;
 
 /** Properties, für die die Bridge Change-Listener bei AbletonOSC registriert. */
 export const OSC_LISTEN_PROPS = [

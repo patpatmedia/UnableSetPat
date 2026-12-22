@@ -263,6 +263,13 @@ test('Probemodus: Notizen und Section-Notiz direkt in der Performance-Ansicht be
   await page.getByTestId('edit-section-note-input').fill('nur Klavier, leise');
   await page.getByTestId('edit-section-note-input').press('Control+Enter');
   await expect(page.getByTestId('performance-section-note')).toContainText('nur Klavier, leise');
+  // Notizen nutzen die ganze Kartenbreite (nicht nur die Spalte neben dem Taktzähler)
+  const progressBox = (await page.getByTestId('song-progress').boundingBox())!;
+  for (const testId of ['performance-section-note', 'edit-notes']) {
+    const box = (await page.getByTestId(testId).boundingBox())!;
+    expect(box.width).toBeGreaterThan(progressBox.width * 0.95);
+  }
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/notizen.png` });
   await expect(page.getByTestId('section-note-mini').first()).toHaveText('nur Klavier, leise');
 
   // Bleibt nach einem Reload (gespeichert am Setlist-Eintrag)

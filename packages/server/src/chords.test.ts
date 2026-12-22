@@ -122,6 +122,22 @@ describe('chord charts on the host', () => {
     expect(await (await fetch(url)).text()).toContain('"F"');
   });
 
+  it('bündelt Fader-Bewegungen und schickt nur die bewegten Spuren', async () => {
+    const bridge = new FakeBridge();
+    bridge.tracks = [0, 1].map((index) => ({ index, name: `${index + 1} Pad`, volume: 0, mute: false, solo: false }));
+    app = createHostApp({ bridge, serverVersion: 'test', chordsPollMs: 0 });
+    await app.ready;
+    await bridge.refreshTracks();
+    const sent: unknown[] = [];
+    app.store.on('broadcast', (message) => message.type === 'trackVolumes' && sent.push(message.volumes));
+    for (let i = 1; i <= 50; i++) bridge.emit('trackVolume', 1, i / 100);
+    bridge.emit('trackVolume', 0, 0); // unverändert
+    bridge.emit('trackVolume', 7, 0.5); // unbekannte Spur
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(sent).toEqual([[{ index: 1, volume: 0.5 }]]);
+    expect(app.store.getSnapshot().tracks.map((track) => track.volume)).toEqual([0, 0.5]);
+  });
+
   it('übernimmt umbenannte Spuren, Lautstärke und Mute bleiben', async () => {
     const bridge = new FakeBridge();
     bridge.tracks = [{ index: 0, name: '1 Pad', volume: 0.5, mute: true, solo: false }];
