@@ -396,7 +396,9 @@ export type ChordStripItem =
       musicalKey?: string;
     }
   | { kind: 'section'; key: string; name: string; startBeat: number; endBeat: number; songIndex: 0 | 1 }
-  | { kind: 'song'; key: string; title: string; startBeat: number };
+  | { kind: 'song'; key: string; title: string; startBeat: number }
+  /** Hintergrund eines Loop-Durchlaufs (nur aus `loopChordStrip`). */
+  | { kind: 'loop'; key: string; startBeat: number; endBeat: number };
 
 export interface ChordStrip {
   items: ChordStripItem[];
@@ -471,6 +473,73 @@ export function buildChordStrip(input: ChordStripInput): ChordStrip {
     }
   }
   return { items, songEndBeat };
+}
+
+/** So weit wird ein Loop vor bzw. hinter der Section wiederholt (mehr passt nie ins Bild). */
+const LOOP_REPEAT_AFTER_BEATS = 160;
+const LOOP_REPEAT_BEFORE_BEATS = 96;
+
+export interface ChordStripLoop {
+  /** Geloopte Section in Strip-Beats. */
+  startBeat: number;
+  endBeat: number;
+  /** Loop läuft: danach kommt wieder die Section, nicht die nächste. */
+  repeatAfter: boolean;
+  /** Schon einmal zurückgesprungen: davor steht das Ende der Section, nicht die vorige. */
+  repeatBefore: boolean;
+  /** Durchläufe markieren. */
+  mark: boolean;
+}
+
+/**
+ * Laufband während eines Section-Loops: zeigt, was wirklich als Nächstes
+ * kommt. Vor und hinter der Section stehen Kopien von ihr, dadurch sieht das
+ * Bild am Ende eines Durchlaufs genauso aus wie am Anfang des nächsten und der
+ * Rücksprung ist nicht zu sehen.
+ */
+export function loopChordStrip(strip: ChordStrip, loop: ChordStripLoop): ChordStrip {
+  const { startBeat, endBeat } = loop;
+  const length = endBeat - startBeat;
+  if (strip.items.length === 0 || length <= EPSILON) return strip;
+
+  /** Items in [from, to), an den Rändern abgeschnitten. */
+  const cut = (from: number, to: number): ChordStripItem[] =>
+    strip.items.flatMap((item): ChordStripItem[] => {
+      if (item.kind === 'song') return item.startBeat >= from - EPSILON && item.startBeat < to - EPSILON ? [item] : [];
+      const start = Math.max(item.startBeat, from);
+      const end = Math.min(item.endBeat, to);
+      return end > start + EPSILON ? [{ ...item, startBeat: start, endBeat: end }] : [];
+    });
+
+  const section = cut(startBeat, endBeat);
+  const items: ChordStripItem[] = [];
+  const pushPass = (pass: number) => {
+    const shift = pass * length;
+    if (loop.mark) {
+      items.push({ kind: 'loop', key: `loop${pass}`, startBeat: startBeat + shift, endBeat: endBeat + shift });
+    }
+    for (const item of section) {
+      const key = pass === 0 ? item.key : `${item.key}@${pass}`;
+      items.push(
+        item.kind === 'song'
+          ? { ...item, key, startBeat: item.startBeat + shift }
+          : { ...item, key, startBeat: item.startBeat + shift, endBeat: item.endBeat + shift },
+      );
+    }
+  };
+
+  if (loop.repeatBefore) {
+    for (let pass = -Math.ceil(LOOP_REPEAT_BEFORE_BEATS / length); pass < 0; pass++) pushPass(pass);
+  } else {
+    items.push(...cut(-Infinity, startBeat));
+  }
+  pushPass(0);
+  if (loop.repeatAfter) {
+    for (let pass = 1; pass <= Math.ceil(LOOP_REPEAT_AFTER_BEATS / length); pass++) pushPass(pass);
+  } else {
+    items.push(...cut(endBeat, Infinity));
+  }
+  return { items, songEndBeat: strip.songEndBeat };
 }
 
 /** Absolute Live position → strip beats of the current song. */

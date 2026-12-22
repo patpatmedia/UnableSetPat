@@ -4,13 +4,19 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useAppStore } from '../store.js';
+import { selectLoopedSection, useAppStore } from '../store.js';
 import { PlayheadClock } from '../playheadClock.js';
 
 const clock = new PlayheadClock();
 const initial = useAppStore.getState();
+const syncLoop = (state: typeof initial) => {
+  const section = selectLoopedSection(state);
+  clock.setLoop(section && { startBeat: section.startBeat, endBeat: section.startBeat + section.lengthBeats });
+};
+syncLoop(initial);
 clock.update(initial.transport, initial.transportAt);
 useAppStore.subscribe((state, previous) => {
+  if (state.engine !== previous.engine || state.songs !== previous.songs) syncLoop(state);
   if (state.transport !== previous.transport) clock.update(state.transport, state.transportAt);
 });
 

@@ -67,4 +67,33 @@ describe('PlayheadClock', () => {
     clock.update({ isPlaying: false, bpm: BPM, positionBeats: 3 }, 60_100);
     expect(clock.positionAt(61_000)).toBe(3);
   });
+
+  it('springt am Loop-Ende selbst zurück und läuft trotz verspäteter Meldungen glatt weiter', () => {
+    const clock = new PlayheadClock();
+    clock.setLoop({ startBeat: 8, endBeat: 16 });
+    const real = (ms: number) => 8 + (truth(ms) % 8);
+    let previous = 8;
+    for (let now = 0; now <= 12_000; now += 10) {
+      // Jede Meldung kommt 80 ms zu spät an
+      if (now % 100 === 80) clock.update(at(now - 80, real(now - 80)), now);
+      if (now < 1000) continue;
+      const shown = clock.positionAt(now);
+      expect(shown).toBeGreaterThanOrEqual(8);
+      expect(shown).toBeLessThan(16);
+      if (now > 1000) {
+        const step = (shown - previous + 8) % 8;
+        expect(step).toBeGreaterThan(0);
+        expect(step).toBeLessThan(truth(10) * 2);
+      }
+      previous = shown;
+    }
+  });
+
+  it('läuft nach dem Ende des Loops normal über die Section hinaus', () => {
+    const clock = new PlayheadClock();
+    clock.setLoop({ startBeat: 8, endBeat: 16 });
+    clock.update(at(0, 15.9), 0);
+    clock.setLoop(undefined);
+    expect(clock.positionAt(500)).toBeCloseTo(16.9);
+  });
 });

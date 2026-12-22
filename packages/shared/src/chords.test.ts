@@ -10,6 +10,7 @@ import {
   currentChordItemKey,
   isChordFileName,
   isValidChordSymbol,
+  loopChordStrip,
   parseChordChart,
   stripBeatAt,
   visibleChordStripItems,
@@ -267,7 +268,7 @@ describe('buildChordStrip', () => {
     const strip = buildChordStrip({ current: { song: songA, chart: chartA }, next: { song: songB, chart: chartB } });
     const separator = strip.items.find((i) => i.kind === 'song');
     expect(separator).toMatchObject({ title: 'Sturmfahrt', startBeat: 40 });
-    const nextItems = strip.items.filter((i) => i.kind !== 'song' && i.songIndex === 1);
+    const nextItems = strip.items.filter((i) => 'songIndex' in i && i.songIndex === 1);
     // empty Intro stays as a labelled gap, then the first chord section (Drop)
     expect(nextItems.map((i) => (i.kind === 'chord' ? i.chord : i.kind === 'section' ? i.name : ''))).toEqual([
       'Intro',
@@ -279,7 +280,7 @@ describe('buildChordStrip', () => {
 
   it('shows nothing of a next song without chord data', () => {
     const strip = buildChordStrip({ current: { song: songA, chart: chartA }, next: { song: songB } });
-    expect(strip.items.some((i) => i.kind === 'song' || i.songIndex === 1)).toBe(false);
+    expect(strip.items.some((i) => i.kind === 'song' || ('songIndex' in i && i.songIndex === 1))).toBe(false);
   });
 
   it('is empty without chart for the current song', () => {
@@ -343,6 +344,38 @@ describe('layout', () => {
     expect(currentChordItemKey(strip, 30.5)).toBe('0:s2c1');
     expect(currentChordItemKey(strip, -2)).toBeUndefined();
     expect(currentChordItemKey(buildChordStrip({ current: { song: songA } }), 5)).toBeUndefined();
+  });
+});
+
+describe('loopChordStrip', () => {
+  const strip = buildChordStrip({ current: { song: songA, chart: chartA } });
+  const loop = { startBeat: 8, endBeat: 24, repeatAfter: true, repeatBefore: true, mark: true };
+  const viewport: ChordStripViewport = { width: 640, pixelsPerBeat: 10, playheadFraction: 0.25, overscan: 320 };
+  /** Was an einer Position zu sehen ist, relativ zum Playhead. */
+  const picture = (looped: ReturnType<typeof loopChordStrip>, beat: number) =>
+    visibleChordStripItems(looped, beat, viewport).map(({ item, x, width }) => [
+      item.kind,
+      item.kind === 'chord' ? item.chord : item.kind === 'section' ? item.name : '',
+      x - beat * viewport.pixelsPerBeat,
+      width,
+    ]);
+
+  it('zeigt am Ende eines Durchlaufs dasselbe Bild wie am Anfang des nächsten', () => {
+    const looped = loopChordStrip(strip, loop);
+    expect(picture(looped, 24)).toEqual(picture(looped, 8));
+    expect(new Set(looped.items.map((item) => item.key)).size).toBe(looped.items.length);
+  });
+
+  it('beim ersten Durchlauf steht links noch die vorige Section', () => {
+    const names = (items: typeof strip.items) =>
+      items.flatMap((item) => (item.kind === 'section' && item.startBeat < 24 ? [item.name] : []));
+    expect(names(loopChordStrip(strip, { ...loop, repeatBefore: false }).items)).toEqual(names(strip.items));
+  });
+
+  it('ohne Wiederholung bleibt alles stehen, nur der Loop ist markiert', () => {
+    const looped = loopChordStrip(strip, { ...loop, repeatAfter: false, repeatBefore: false });
+    expect(looped.items.filter((item) => item.kind !== 'loop')).toEqual(strip.items);
+    expect(looped.items.filter((item) => item.kind === 'loop')).toMatchObject([{ startBeat: 8, endBeat: 24 }]);
   });
 });
 

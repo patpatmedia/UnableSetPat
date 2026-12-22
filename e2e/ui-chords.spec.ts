@@ -282,3 +282,59 @@ test('Offenes Gerät lädt nach einem Host-Update von selbst die neue Oberfläch
   await page.waitForTimeout(1000);
   expect(pageLoads).toBe(2);
 });
+
+test('Laufband im Loop: grün markiert, Rücksprung ohne Ruckeln, Knopf startet und beendet', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('tab-performance').click();
+  const toggle = page.getByTestId('chord-strip-loop-toggle');
+  const loops = page.getByTestId('chord-strip-loop');
+  const strip = page.getByTestId('chord-strip-viewport');
+  await expect(loops).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(loops).toHaveCount(1);
+  await page.getByTestId('btn-play').click();
+  // Nach dem Intro kommt wieder das Intro, nicht Verse 1
+  await expect.poll(() => loops.count()).toBeGreaterThan(1);
+  await expect(strip).not.toContainText('Verse 1');
+
+  // Bild relativ zum Playhead über den Rücksprung (Intro = 16 Beats, knapp 8 s) hinweg:
+  // Der nächste Akkordkasten darf pro Frame nur ein kleines Stück wandern
+  const jumps = await page.evaluate(
+    () =>
+      new Promise<{ maxStep: number; frames: number }>((resolve) => {
+        const viewport = document.querySelector('[data-testid="chord-strip-viewport"]')!;
+        const spacing = () => {
+          const lefts = [...viewport.querySelectorAll('[data-active]')].map((el) => el.getBoundingClientRect().left);
+          return lefts;
+        };
+        let previous = spacing();
+        let last = performance.now();
+        let maxStep = 0;
+        let frames = 0;
+        const end = last + 9000;
+        const step = (now: number) => {
+          const current = spacing();
+          // Zu jedem Kasten den nächstgelegenen im Bild davor suchen
+          const moved = Math.min(...current.map((left) => Math.min(...previous.map((old) => Math.abs(old - left)))));
+          // Nur flüssige Frames werten, ein Hänger des Testrechners ist kein Sprung
+          if (now - last < 40) maxStep = Math.max(maxStep, moved);
+          frames += 1;
+          previous = current;
+          last = now;
+          if (now < end) requestAnimationFrame(step);
+          else resolve({ maxStep, frames });
+        };
+        requestAnimationFrame(step);
+      }),
+  );
+  expect(jumps.frames).toBeGreaterThan(100);
+  expect(jumps.maxStep).toBeLessThan(12);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/loop.png` });
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(loops).toHaveCount(0);
+  await expect(strip).toContainText('Verse 1');
+  await page.getByTestId('btn-stop').click();
+});

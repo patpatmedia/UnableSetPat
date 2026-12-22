@@ -17,6 +17,7 @@ import {
   type Setlist,
   type SetlistEntry,
   type SongSetlistEntry,
+  type Section,
   type SheetFile,
   type Song,
   type TrackInfo,
@@ -313,6 +314,17 @@ export function selectPlayingSong(state: AppState): Song | undefined {
     (currentSongId ? state.songs.find((song) => song.id === currentSongId) : undefined) ??
     findSongAtBeat(state.songs, positionBeats)
   );
+}
+
+/** Section, die gerade geloopt wird. */
+export function selectLoopedSection(state: AppState): Section | undefined {
+  const id = state.engine.loopSectionId;
+  if (!id) return undefined;
+  for (const song of state.songs) {
+    const section = song.sections.find((candidate) => candidate.id === id);
+    if (section) return section;
+  }
+  return undefined;
 }
 
 export function selectSongById(state: AppState, songId: string | undefined): Song | undefined {
