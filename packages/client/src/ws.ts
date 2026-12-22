@@ -13,6 +13,7 @@ import {
 } from '@unableset/shared';
 import { selectPlaybackMode, useAppStore } from './store.js';
 import { isMessageAllowed } from './editMode.js';
+import { reloadIfOutdated } from './buildCheck.js';
 
 const PING_INTERVAL_MS = 2000;
 const BACKOFF_MIN_MS = 500;
@@ -62,6 +63,7 @@ export function connectToHost(): void {
     useAppStore.getState().setConnection('open');
     send({ type: 'hello', deviceName: navigator.userAgent.slice(0, 60) });
     startPinging();
+    void reloadIfOutdated();
   };
 
   socket.onmessage = (event) => {

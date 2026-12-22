@@ -254,3 +254,23 @@ test('Spuren-Leiste folgt dem Fader live, ohne Neuladen', async ({ page, context
   await fader.fill('0.85');
   await expect(first).toHaveAttribute('data-level', '0.85');
 });
+
+test('Offenes Gerät lädt nach einem Host-Update von selbst die neue Oberfläche', async ({ page }) => {
+  // Die erste Seite stammt aus einem „alten" Build, danach liefert der Host den aktuellen
+  let pageLoads = 0;
+  await page.route(/:\d+\/$/, async (route) => {
+    if (!route.request().isNavigationRequest()) return route.continue();
+    pageLoads += 1;
+    if (pageLoads > 1) return route.continue();
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/(\/assets\/index-[^"]+\.css)/, '$1?alt');
+    return route.fulfill({ response, body });
+  });
+  await page.goto('/');
+  await expect.poll(() => pageLoads).toBe(2);
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('track-labels').getByRole('listitem').first()).toBeVisible();
+  // Aktuell: kein weiteres Neuladen
+  await page.waitForTimeout(1000);
+  expect(pageLoads).toBe(2);
+});
