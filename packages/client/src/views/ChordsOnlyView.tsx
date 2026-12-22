@@ -7,29 +7,25 @@
  * Bildschirm: Auf flachen Displays (iPhone quer) schrumpft das Laufband.
  */
 
-import { chordChartForSong, findSongAtBeat, sectionAtBeat } from '@unableset/shared';
+import { chordChartForSong, sectionAtBeat } from '@unableset/shared';
 import { CHORDS_SCALE_MAX, CHORDS_SCALE_MIN, CHORDS_SCALE_STEP } from '../prefs.js';
-import { resolveEntry, selectActiveSetlist, selectCurrentEntry, useAppStore } from '../store.js';
+import { resolveEntry, selectActiveSetlist, selectCurrentEntry, selectPlayingSong, useAppStore } from '../store.js';
 import { useChordCharts } from '../chords/useChordCharts.js';
 import { useWakeLock } from '../hooks/useWakeLock.js';
 import { FullscreenButton } from '../components/FullscreenButton.js';
 import { ChordStrip } from '../components/ChordStrip.js';
 
 export function ChordsOnlyView() {
-  const songs = useAppStore((s) => s.songs);
   const connection = useAppStore((s) => s.connection);
-  const currentSongId = useAppStore((s) => s.transport.currentSongId);
-  const position = useAppStore((s) => s.transport.positionBeats);
   const nashville = useAppStore((s) => s.chordsOnlyNashville);
   const setNashville = useAppStore((s) => s.setChordsOnlyNashville);
   const scale = useAppStore((s) => s.chordsOnlyScale);
   const setScale = useAppStore((s) => s.setChordsOnlyScale);
   const wakeNeedsTap = useWakeLock();
 
-  const song =
-    (currentSongId ? songs.find((candidate) => candidate.id === currentSongId) : undefined) ??
-    findSongAtBeat(songs, position);
-  const section = song ? sectionAtBeat(song, position) : undefined;
+  // Nur bei Song-/Section-Wechsel neu rendern, nicht bei jeder Positionsmeldung
+  const song = useAppStore(selectPlayingSong);
+  const section = useAppStore((s) => (song ? sectionAtBeat(song, s.transport.positionBeats) : undefined));
 
   // Tonart aus der Setlist (dort eingetragene schlägt alles), sonst aus der Akkord-Datei
   const setlistKey = useAppStore((state) => {

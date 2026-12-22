@@ -166,3 +166,21 @@ test('Host-Anzeige bleibt bei 1- bis 3-stelliger Latenz gleich breit', async ({ 
   );
   expect(new Set(widths).size).toBe(1);
 });
+test('Laufband: läuft beim Abspielen, nach Stopp steht es exakt an der Host-Position', async ({ page }) => {
+  await page.goto('/');
+  const x = () =>
+    page.locator('[data-testid="chord-strip-viewport"] > div').first()
+      .evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41);
+  await expect(page.getByTestId('chord-strip')).toBeVisible();
+  const start = await x();
+  await page.getByTestId('btn-play').click();
+  await expect.poll(x).toBeLessThan(start - 60);
+  await expect(page.locator('[data-testid="chord-strip"] [data-active="true"]')).toHaveText('G');
+  await page.getByTestId('btn-stop').click();
+  await page.waitForTimeout(500); // letzte Positionsmeldung abwarten
+  const stopped = await x();
+  // Maßstab: ein frisch geladenes Band an derselben Host-Position
+  await page.reload();
+  await expect(page.getByTestId('chord-strip')).toBeVisible();
+  await expect.poll(async () => Math.abs((await x()) - stopped)).toBeLessThan(0.5);
+});

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  findSongAtBeat,
   INITIAL_ENGINE,
   INITIAL_MIDI,
   INITIAL_TRANSPORT,
@@ -279,6 +280,15 @@ export function selectPlaybackMode(state: AppState): PlaybackMode {
 
 export function selectActiveSetlist(state: AppState): Setlist | undefined {
   return state.setlists.find((setlist) => setlist.id === state.activeSetlistId);
+}
+
+/** Laufender Song — gemeldet vom Host, sonst der an der aktuellen Position. */
+export function selectPlayingSong(state: AppState): Song | undefined {
+  const { currentSongId, positionBeats } = state.transport;
+  return (
+    (currentSongId ? state.songs.find((song) => song.id === currentSongId) : undefined) ??
+    findSongAtBeat(state.songs, positionBeats)
+  );
 }
 
 export function selectSongById(state: AppState, songId: string | undefined): Song | undefined {

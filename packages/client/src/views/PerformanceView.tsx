@@ -4,7 +4,7 @@
  * Bewusst reduziert.
  */
 
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
   afterwardsDue,
   afterwardsForEntry,
@@ -43,7 +43,7 @@ import {
 } from '../noteEditorTarget.js';
 import { send } from '../ws.js';
 import { announceSong } from '../tts.js';
-import { useLivePosition } from '../hooks/useLivePosition.js';
+import { useLiveValue } from '../hooks/useLivePosition.js';
 import { useViewportSize } from '../hooks/useViewportSize.js';
 import { resolvePerformanceLayout, type PerformanceLayout } from '../performanceLayout.js';
 
@@ -58,11 +58,19 @@ const LAYOUT_CLASSES: Record<PerformanceLayout, string> = {
 
 /** Bar.beat counter running smoothly between Live's ~100 ms position updates. */
 function LiveBarBeat() {
-  const position = useLivePosition();
   const songs = useAppStore((s) => s.songs);
   const timeSig = useAppStore((s) => s.transport.timeSig);
   const isPlaying = useAppStore((s) => s.transport.isPlaying);
-  const { bar, beat } = songBarBeat(findSongAtBeat(songs, position), position, timeSig);
+  const barBeat = useLiveValue(
+    useCallback(
+      (position: number) => {
+        const { bar, beat } = songBarBeat(findSongAtBeat(songs, position), position, timeSig);
+        return `${bar}.${beat}`;
+      },
+      [songs, timeSig],
+    ),
+  );
+  const [bar, beat] = barBeat.split('.').map(Number) as [number, number];
   return (
     <div className="flex items-center justify-start gap-3 sm:justify-end">
       <BeatFlash beat={beat} isPlaying={isPlaying} />

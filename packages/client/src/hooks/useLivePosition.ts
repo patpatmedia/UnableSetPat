@@ -1,34 +1,41 @@
 /**
- * Playhead position that keeps moving between transport updates.
- *
- * AbletonOSC reports the position only about every 100 ms, so a counter fed
- * straight from those updates stutters and trails behind the music. While
- * playing, this extrapolates from the last update with the current tempo
- * (re-rendering once per animation frame). After a short gap without updates
- * it stops extrapolating rather than running away.
+ * Position, die zwischen den Transport-Meldungen weiterläuft (siehe
+ * `PlayheadClock`). Eine gemeinsame Uhr für alle Anzeigen.
  */
 
 import { useEffect, useState } from 'react';
 import { useAppStore } from '../store.js';
+import { PlayheadClock } from '../playheadClock.js';
 
-/** Never extrapolate further than this past the last update. */
-const MAX_EXTRAPOLATION_MS = 400;
+const clock = new PlayheadClock();
+const initial = useAppStore.getState();
+clock.update(initial.transport, initial.transportAt);
+useAppStore.subscribe((state, previous) => {
+  if (state.transport !== previous.transport) clock.update(state.transport, state.transportAt);
+});
 
-export function useLivePosition(): number {
-  const transport = useAppStore((s) => s.transport);
-  const transportAt = useAppStore((s) => s.transportAt);
-  const [now, setNow] = useState(() => performance.now());
+/** Aktuelle Position (Beats) für Code, der selbst pro Frame zeichnet. */
+export function livePosition(now = performance.now()): number {
+  return clock.positionAt(now);
+}
+
+/**
+ * Aus der laufenden Position abgeleiteter Wert. Rendert nur neu, wenn sich der
+ * Wert ändert — `derive` sollte daher etwas Grobes liefern (z. B. „Takt.Schlag").
+ */
+export function useLiveValue<T extends string | number>(derive: (positionBeats: number) => T): T {
+  const isPlaying = useAppStore((s) => s.transport.isPlaying);
+  const reported = useAppStore((s) => (s.transport.isPlaying ? null : s.transport.positionBeats));
+  const [value, setValue] = useState(() => derive(livePosition()));
 
   useEffect(() => {
-    if (!transport.isPlaying) return undefined;
+    if (!isPlaying) return undefined;
     let frame = requestAnimationFrame(function step(time) {
-      setNow(time);
+      setValue(derive(livePosition(time)));
       frame = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(frame);
-  }, [transport.isPlaying]);
+  }, [isPlaying, derive]);
 
-  if (!transport.isPlaying || transport.bpm <= 0) return transport.positionBeats;
-  const elapsedMs = Math.min(MAX_EXTRAPOLATION_MS, Math.max(0, now - transportAt));
-  return transport.positionBeats + (elapsedMs / 1000) * (transport.bpm / 60);
+  return reported === null ? value : derive(reported);
 }

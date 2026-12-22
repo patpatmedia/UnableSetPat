@@ -6,15 +6,15 @@
  * first chord section appears behind a song separator.
  *
  * All timing/layout is in the pure functions of `@unableset/shared`
- * (`buildChordStrip`, `chordStripOffset`, `visibleChordStripItems`). The
- * offset is derived from the position only (no timers): `useLivePosition`
- * extrapolates between Live's ~10 Hz updates once per animation frame, a
- * jump or tempo change simply yields a new position.
+ * (`buildChordStrip`, `chordStripOffset`, `visibleChordStripItems`). While
+ * playing, each animation frame only moves the finished strip (one transform,
+ * no React render); React renders again only when something visible changes:
+ * the active chord, items entering/leaving, or the adaptive zoom.
  *
  * Renders nothing when the current song has no chord file.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   adaptiveChordPixelsPerBeat,
   buildChordStrip,
@@ -24,14 +24,13 @@ import {
   nashvilleNumber,
   continuesIntoNextSong,
   currentChordItemKey,
-  findSongAtBeat,
   songWithOverrides,
   stripBeatAt,
   visibleChordStripItems,
   type ChordStripViewport,
 } from '@unableset/shared';
-import { selectActiveSetlist, selectNextSongEntry, useAppStore } from '../store.js';
-import { useLivePosition } from '../hooks/useLivePosition.js';
+import { selectActiveSetlist, selectNextSongEntry, selectPlayingSong, useAppStore } from '../store.js';
+import { livePosition } from '../hooks/useLivePosition.js';
 import { useChordCharts, usePrefersReducedMotion } from '../chords/useChordCharts.js';
 
 export interface ChordStripProps {
@@ -56,26 +55,31 @@ function fittedFontPx(text: string, boxWidth: number, max: number, min: number):
   return Math.max(min, Math.min(max, fit));
 }
 
-export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false, nashville = false, scale = 1 }: ChordStripProps) {
+/** Zoom-Änderungen darunter (0,3 %) sieht man nicht — dafür nicht neu rendern. */
+const ZOOM_STEP = 0.003;
+
+export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false, nashville = false, scale = 1 }: ChordStripProps) {
   const songs = useAppStore((s) => s.songs);
+  const song = useAppStore(selectPlayingSong);
   const setlists = useAppStore((s) => s.setlists);
   const activeSetlistId = useAppStore((s) => s.activeSetlistId);
   const engine = useAppStore((s) => s.engine);
-  const currentSongId = useAppStore((s) => s.transport.currentSongId);
-  const position = useLivePosition();
   const chordBars = useAppStore((s) => s.chordBars);
   const adaptiveZoom = useAppStore((s) => s.chordAdaptiveZoom);
   const nashvilleBadge = useAppStore((s) => s.chordNashvilleBadge) && !nashville;
   const reducedMotion = usePrefersReducedMotion();
   const isPlaying = useAppStore((s) => s.transport.isPlaying);
-  const reportedPosition = useAppStore((s) => s.transport.positionBeats);
+  const stoppedPosition = useAppStore((s) => (s.transport.isPlaying ? null : s.transport.positionBeats));
+  // Position des letzten nötigen Renders; dazwischen verschiebt die Frame-Schleife nur das Band
+  const [renderedPosition, setRenderedPosition] = useState(() => livePosition());
+  // Im Stopp mitführen, damit Play ohne Sprung an der richtigen Stelle beginnt
+  if (stoppedPosition !== null && stoppedPosition !== renderedPosition) setRenderedPosition(stoppedPosition);
+  const position = stoppedPosition ?? renderedPosition;
   // Im Stopp von Hand verschoben (Beats relativ zur Position). Gilt nur, solange
   // Song und Position gleich bleiben — Play oder ein Sprung setzt es zurück.
   const [manual, setManual] = useState({ anchor: '', beats: 0 });
   const drag = useRef<{ x: number; beats: number } | null>(null);
 
-  const fallbackSong = findSongAtBeat(songs, position);
-  const song = (currentSongId ? songs.find((candidate) => candidate.id === currentSongId) : undefined) ?? fallbackSong;
   const chordsRevision = useAppStore((s) => s.chordsRevision);
   // Neu laden beim Songwechsel und wenn die Akkord-Spur in Live neu gelesen wurde
   const files = useChordCharts(song ? `${song.id}#${chordsRevision}` : undefined);
@@ -114,33 +118,92 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false
     });
   }, [song, files, songs, setlists, activeSetlistId, engine]);
 
-  if (!song || !strip || strip.items.length === 0) return null;
+  const lastBeat = useMemo(
+    () => (strip?.items ?? []).reduce((end, item) => Math.max(end, item.kind === 'song' ? item.startBeat : item.endBeat), 0),
+    [strip],
+  );
+  const songStart = song?.startBeat ?? 0;
 
-  const stripBeat = stripBeatAt(song, position);
-  // Reduced motion: move in whole beats instead of a continuous glide
-  const playBeat = reducedMotion ? Math.floor(stripBeat) : stripBeat;
-  const anchor = `${song.id}:${reportedPosition}`;
+  /** Alles, was von der Position abhängt — für den Render und die Frame-Schleife. */
+  const layoutAt = useMemo(() => {
+    if (!strip) return undefined;
+    // Groß (reine Akkord-Ansicht): höchstens 6 Takte, damit die großen Akkordnamen passen
+    const basePixelsPerBeat = chordStripBasePixelsPerBeat(width, big ? Math.min(chordBars, 6) / scale : chordBars);
+    return (positionBeats: number, manualBeats: number, previousPixelsPerBeat?: number) => {
+      const stripBeat = stripBeatAt({ startBeat: songStart }, positionBeats);
+      // Reduced motion: move in whole beats instead of a continuous glide
+      const playBeat = reducedMotion ? Math.floor(stripBeat) : stripBeat;
+      // Angezeigte Stelle: Position plus Verschiebung von Hand (im Stopp)
+      const scrollBeat = Math.min(lastBeat, Math.max(-4, playBeat + manualBeats));
+      // Adaptiv: um den Playhead verankert, weich rein/raus (stetig in der Position)
+      const wanted =
+        pixelsPerBeat ??
+        (adaptiveZoom
+          ? adaptiveChordPixelsPerBeat(strip, scrollBeat, basePixelsPerBeat, big ? { minChordPx: 190 * scale } : {})
+          : basePixelsPerBeat);
+      const keep =
+        previousPixelsPerBeat !== undefined && Math.abs(wanted / previousPixelsPerBeat - 1) < ZOOM_STEP;
+      const viewport: ChordStripViewport = {
+        width,
+        pixelsPerBeat: keep ? previousPixelsPerBeat : wanted,
+        playheadFraction,
+        overscan: width / 2,
+      };
+      const visible = width > 0 ? visibleChordStripItems(strip, scrollBeat, viewport) : [];
+      const activeKey = currentChordItemKey(strip, stripBeat);
+      return {
+        stripBeat,
+        playBeat,
+        viewport,
+        visible,
+        activeKey,
+        offset: chordStripOffset(scrollBeat, viewport),
+        // Echte Position: beim Blättern wandert die Linie mit aus dem Bild
+        playheadX: playheadFraction * width + (playBeat - scrollBeat) * viewport.pixelsPerBeat,
+        /** Gleich → dasselbe Bild, nur verschoben. */
+        signature: `${viewport.pixelsPerBeat}|${activeKey}|${visible[0]?.item.key}|${visible.at(-1)?.item.key}|${visible.length}`,
+      };
+    };
+  }, [strip, lastBeat, songStart, width, big, chordBars, scale, adaptiveZoom, pixelsPerBeat, playheadFraction, reducedMotion]);
+
+  const anchor = `${song?.id}:${stoppedPosition}`;
   const manualBeats = !isPlaying && manual.anchor === anchor ? manual.beats : 0;
-  const lastBeat = strip.items.reduce((end, item) => Math.max(end, item.kind === 'song' ? item.startBeat : item.endBeat), 0);
-  // Angezeigte Stelle: Position plus Verschiebung von Hand (im Stopp)
-  const scrollBeat = Math.min(lastBeat, Math.max(-4, playBeat + manualBeats));
-  // Groß (reine Akkord-Ansicht): höchstens 6 Takte, damit die großen Akkordnamen passen
-  const basePixelsPerBeat = chordStripBasePixelsPerBeat(width, big ? Math.min(chordBars, 6) / scale : chordBars);
-  // Adaptiv: um den Playhead verankert, weich rein/raus (stetig in der Position)
-  const zoomed = adaptiveZoom
-    ? adaptiveChordPixelsPerBeat(strip, scrollBeat, basePixelsPerBeat, big ? { minChordPx: 190 * scale } : {})
-    : basePixelsPerBeat;
-  const viewport: ChordStripViewport = {
-    width,
-    pixelsPerBeat: pixelsPerBeat ?? zoomed,
-    playheadFraction,
-    overscan: width / 2,
-  };
-  const offset = chordStripOffset(scrollBeat, viewport);
-  const visible = width > 0 ? visibleChordStripItems(strip, scrollBeat, viewport) : [];
-  const activeKey = currentChordItemKey(strip, stripBeat);
-  // Echte Position: beim Blättern wandert die Linie mit aus dem Bild
-  const playheadX = playheadFraction * width + (playBeat - scrollBeat) * viewport.pixelsPerBeat;
+  const layout = layoutAt?.(position, manualBeats);
+  const signature = layout?.signature;
+  const renderedPixelsPerBeat = layout?.viewport.pixelsPerBeat;
+
+  // Frame-Schleife: verschieben, solange das Bild gleich bleibt, sonst neu rendern
+  const band = useRef<HTMLDivElement | null>(null);
+  const playhead = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (!isPlaying || !layoutAt) return undefined;
+    let frame = 0;
+    const draw = (time: number) => {
+      const beats = livePosition(time);
+      const now = layoutAt(beats, 0, renderedPixelsPerBeat);
+      if (now.signature !== signature) setRenderedPosition(beats);
+      else {
+        if (band.current) band.current.style.transform = `translate3d(${-now.offset}px, 0, 0)`;
+        if (playhead.current) playhead.current.style.transform = `translate3d(${now.playheadX}px, 0, 0)`;
+      }
+      frame = requestAnimationFrame(draw);
+    };
+    draw(performance.now()); // noch vor dem Zeichnen, sonst ein Bild an alter Stelle
+    return () => cancelAnimationFrame(frame);
+  }, [isPlaying, layoutAt, signature, renderedPixelsPerBeat]);
+
+  // Im Stopp gilt der gerenderte Stand — auch wenn React ihn für unverändert hält,
+  // weil nur die Frame-Schleife das Band bewegt hat
+  const stoppedOffset = isPlaying ? undefined : layout?.offset;
+  const stoppedPlayheadX = isPlaying ? undefined : layout?.playheadX;
+  useLayoutEffect(() => {
+    if (stoppedOffset === undefined || stoppedPlayheadX === undefined) return;
+    if (band.current) band.current.style.transform = `translate3d(${-stoppedOffset}px, 0, 0)`;
+    if (playhead.current) playhead.current.style.transform = `translate3d(${stoppedPlayheadX}px, 0, 0)`;
+  }, [stoppedOffset, stoppedPlayheadX]);
+
+  if (!song || !strip || !layout || strip.items.length === 0) return null;
+  const { stripBeat, playBeat, viewport, visible, activeKey, offset, playheadX } = layout;
 
   const scrollBy = (beats: number) =>
     setManual({ anchor, beats: Math.min(lastBeat - playBeat, Math.max(-4 - playBeat, manualBeats + beats)) });
@@ -189,6 +252,7 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false
         aria-hidden
       >
         <div
+          ref={band}
           className="absolute inset-y-0 left-0 will-change-transform"
           style={{ transform: `translate3d(${-offset}px, 0, 0)` }}
         >
@@ -272,8 +336,9 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false
         </div>
         {/* Playhead */}
         <div
-          className="pointer-events-none absolute inset-y-0 w-0.5 bg-stage-text"
-          style={{ left: playheadX }}
+          ref={playhead}
+          className="pointer-events-none absolute inset-y-0 left-0 w-0.5 bg-stage-text"
+          style={{ transform: `translate3d(${playheadX}px, 0, 0)` }}
         />
       </div>
       {manualBeats !== 0 ? (
@@ -288,4 +353,4 @@ export function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false
       ) : null}
     </section>
   );
-}
+});
