@@ -27,6 +27,7 @@ const setlist: Setlist = {
     { entryId: 'p1', kind: 'program', title: 'BEGRÜSSUNG', notes: 'emotional begleiten\nzweite Zeile' },
     { entryId: 'e3', songId: 'c@64', overrides: { stopAfter: false, sheet: 'OhHolyNight.pdf' } },
     { entryId: 'p2', kind: 'program', title: 'PREDIGT' },
+    { entryId: 'e4', songId: 'a@0', asProgram: true },
   ],
 };
 
@@ -57,7 +58,7 @@ describe('Ablauf-CSV zurückschreiben', () => {
 
   it('Kopfzeile und Quoting', () => {
     const csv = setlistToAblaufCsv(setlist, songs);
-    expect(csv.split('\n')[0]).toBe('"Programm";"Titel";"Tonart";"Ending";"Notizen";"Danach";"Sheet";"Stop";"Sections"');
+    expect(csv.split('\n')[0]).toBe('"Programm";"Titel";"Tonart";"Ending";"Notizen";"Danach";"Sheet";"Stop";"Sections";"Als Programm"');
     expect(csv).toContain('"Cinematischer Ton; dann „Cut"""');
   });
 

@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isProgramEntry } from '@unableset/shared';
+import { isProgramEntry, isSongAsProgram } from '@unableset/shared';
 import { resolveEntry, selectActiveSetlist, selectPlaybackMode, useAppStore } from '../store.js';
 import { navigate } from '../navigation.js';
 import { formatBeatsAsDuration } from '../format.js';
@@ -114,6 +114,8 @@ export function PerformanceSetlist({ compact = false }: { compact?: boolean } = 
           const isViewed = entry.entryId === viewEntryId;
           const played = engine.playedEntryIds.includes(entry.entryId);
           const program = isProgramEntry(entry) ? entry : undefined;
+          // Auch Songs, die als Programmpunkt markiert sind, sehen so aus
+          const programLook = program !== undefined || isSongAsProgram(entry);
           const song = program ? undefined : resolveEntry(state, entry);
           const title = program ? program.title || 'Programmpunkt' : (song?.title ?? 'Song fehlt');
           const detail = program ? program.notes : song?.notes;
@@ -137,10 +139,10 @@ export function PerformanceSetlist({ compact = false }: { compact?: boolean } = 
                   isQueued
                     ? 'border-stage-warn bg-stage-warn/10'
                     : isCurrent
-                      ? program
+                      ? programLook
                         ? 'border-stage-warn bg-stage-warn/15'
                         : 'border-stage-accent bg-stage-accent/10'
-                      : program
+                      : programLook
                         ? 'border-dashed border-stage-border bg-stage-surface-2/60'
                         : 'border-stage-border bg-stage-surface hover:bg-stage-surface-2'
                 } ${played && !isCurrent ? 'opacity-50' : ''} ${
@@ -156,7 +158,7 @@ export function PerformanceSetlist({ compact = false }: { compact?: boolean } = 
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
-                    {program ? (
+                    {programLook ? (
                       <span
                         className="shrink-0 rounded bg-stage-warn/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-stage-warn"
                         title="Programmpunkt"

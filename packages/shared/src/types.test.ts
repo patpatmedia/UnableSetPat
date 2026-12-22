@@ -45,6 +45,11 @@ describe('afterwardsForEntry', () => {
     expect(afterwardsForEntry(entries, 't', song)).toBeUndefined();
   });
 
+  it('auch ein Song, der als Programmpunkt markiert ist', () => {
+    const marked: SetlistEntry[] = [entries[0]!, { entryId: 'm', songId: 'a', asProgram: true, overrides: { notes: 'leise' } }, entries[1]!];
+    expect(afterwardsForEntry(marked, 's', song, [song])).toBe(`${song.title} – leise`);
+  });
+
   it('Programmpunkte haben keine Song-Overrides', () => {
     expect(songWithOverrides(song, entries[1])).toBe(song);
   });

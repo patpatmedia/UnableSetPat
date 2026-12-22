@@ -107,6 +107,8 @@ export interface SongSetlistEntry {
    */
   sectionNotes?: Record<string, string>;
   setGroup?: string;
+  /** Als Programmpunkt anzeigen (Begrüßung mit Playback …); spielt weiter wie ein Song. */
+  asProgram?: boolean;
 }
 
 /**
@@ -133,8 +135,13 @@ export function isSongEntry(entry: SetlistEntry | undefined): entry is SongSetli
   return entry !== undefined && entry.kind !== 'program';
 }
 
+/** Song, der als Programmpunkt angezeigt wird. */
+export function isSongAsProgram(entry: SetlistEntry | undefined): entry is SongSetlistEntry {
+  return isSongEntry(entry) && entry.asProgram === true;
+}
+
 /** „TITEL – Notizen" eines Programmpunkts (Text für den DANACH-Hinweis). */
-export function programEntryText(entry: ProgramSetlistEntry): string {
+export function programEntryText(entry: Pick<ProgramSetlistEntry, 'title' | 'notes'>): string {
   const title = entry.title.trim();
   const notes = entry.notes?.trim();
   return notes ? (title ? `${title} – ${notes}` : notes) : title;
@@ -142,12 +149,14 @@ export function programEntryText(entry: ProgramSetlistEntry): string {
 
 /**
  * DANACH-Text eines Song-Eintrags: das Song-Feld `afterwards`, sonst die
- * direkt folgenden Programmpunkte der Setlist.
+ * direkt folgenden Programmpunkte der Setlist (bis einschließlich eines Songs,
+ * der als Programmpunkt markiert ist).
  */
 export function afterwardsForEntry(
   entries: SetlistEntry[],
   entryId: string | undefined,
   song: Song | undefined,
+  songs: readonly Song[] = [],
 ): string | undefined {
   const own = song?.afterwards?.trim();
   if (own) return own;
@@ -156,6 +165,11 @@ export function afterwardsForEntry(
   const texts: string[] = [];
   for (let i = index + 1; i < entries.length; i++) {
     const entry = entries[i];
+    if (isSongAsProgram(entry)) {
+      const next = songs.find((candidate) => candidate.id === entry.songId);
+      if (next) texts.push(programEntryText(songWithOverrides(next, entry)));
+      break;
+    }
     if (!isProgramEntry(entry)) break;
     const text = programEntryText(entry);
     if (text) texts.push(text);
@@ -185,6 +199,7 @@ export function normalizeSetlistEntries(entries: unknown): SetlistEntry[] {
       // Unbekannte `kind`-Werte als Song behandeln, solange ein Song dranhängt
       const entry = { ...(raw as unknown as SongSetlistEntry) };
       if (raw.kind !== undefined && raw.kind !== 'song') delete entry.kind;
+      if (raw.asProgram !== true) delete entry.asProgram;
       result.push(entry);
     }
   }

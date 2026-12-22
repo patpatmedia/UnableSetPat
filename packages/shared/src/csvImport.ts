@@ -80,6 +80,8 @@ export function formatSectionNotesCell(notes: Record<string, string> | undefined
 /** Spalte „Stop": ja/x/1 → Playback hält am Songende an, nein/0 → läuft weiter. */
 const STOP_HEADERS = ['stop', 'stopp', 'anhalten'];
 const YES = /^(ja|j|yes|y|x|1|true|stop|stopp)$/i;
+/** Spalte „Als Programm": ja → der Song wird als Programmpunkt angezeigt. */
+const AS_PROGRAM_HEADERS = ['als programm', 'als programmpunkt'];
 const NO = /^(nein|n|no|0|false|weiter)$/i;
 
 export type CsvSongFields = Partial<
@@ -98,6 +100,8 @@ export interface CsvSetlistRow {
   label?: string;
   /** Spalte „Sections": Notizen pro Section (Schlüssel wie `sectionNoteKey`). */
   sectionNotes?: Record<string, string>;
+  /** Song als Programmpunkt anzeigen. */
+  asProgram?: true;
 }
 
 // ---------------------------------------------------------------------------
@@ -319,6 +323,7 @@ function parseTable(csv: string): ParsedTable {
     .filter(([, index]) => index >= 0);
   const stopColumn = header.findIndex((name) => STOP_HEADERS.includes(name));
   const sectionColumn = header.findIndex((name) => SECTION_HEADERS.includes(name));
+  const asProgramColumn = header.findIndex((name) => AS_PROGRAM_HEADERS.includes(name));
   const hasEndingColumn = columns.some(([field]) => field === 'ending');
 
   const rows: CsvSetlistRow[] = [];
@@ -356,6 +361,7 @@ function parseTable(csv: string): ParsedTable {
       fields,
       ...(label ? { label } : {}),
       ...(Object.keys(sectionNotes).length > 0 ? { sectionNotes } : {}),
+      ...(asProgramColumn >= 0 && YES.test(cells[asProgramColumn]?.trim() ?? '') ? { asProgram: true } : {}),
     });
   }
 
@@ -393,6 +399,11 @@ function numberPrefix(title: string): { block: number; number: string } | undefi
   if (!match) return undefined;
   const block = Number(match[1]);
   return { block, number: match[2] !== undefined ? `${block}.${Number(match[2])}` : `${block}` };
+}
+
+/** Name ohne Locator-Nummer, ß = ss: „01.3_BEGRÜßUNG" und „BEGRÜSSUNG" sind gleich. */
+function programName(title: string): string {
+  return compactName(title.replace(NUMBER_PREFIX_RE, '').replace(/ß/g, 'ss'));
 }
 
 /** Wörter für den Vergleich: klein, ohne Akzente, ohne Nummer, Klammern, „mit Chor". */
@@ -554,6 +565,8 @@ export interface ImportPlanRow {
   reason?: string;
   derived?: boolean;
   sectionNotes?: Record<string, string>;
+  /** Song als Programmpunkt anzeigen. */
+  asProgram?: true;
 }
 
 export interface ImportPlan {
@@ -585,9 +598,9 @@ export function planSetlistImport(csv: string, songs: Song[]): ImportPlan {
   });
   const rows = table.rows.map((row, index): ImportPlanRow => {
     // Programmpunkt, zu dem es in Live einen gleichnamigen Song gibt (z. B.
-    // „BEGRÜSSUNG" ↔ Locator „BEGRUSSUNG"): als Song übernehmen
+    // „BEGRÜSSUNG" ↔ Locator „BEGRUSSUNG"): Song übernehmen, Anzeige bleibt Programmpunkt
     const sameSong = row.program && !row.derived
-      ? keys.filter((key) => compactName(key.song.title) === compactName(row.title))
+      ? keys.filter((key) => programName(key.song.title) === programName(row.title))
       : [];
     if (sameSong.length === 1) {
       return {
@@ -598,6 +611,7 @@ export function planSetlistImport(csv: string, songs: Song[]): ImportPlan {
         match: 'exact',
         songIds: [sameSong[0].song.id],
         candidates: [],
+        asProgram: true,
       };
     }
     if (row.program) {
@@ -624,6 +638,7 @@ export function planSetlistImport(csv: string, songs: Song[]): ImportPlan {
       candidates: result.candidates,
       ...(result.reason ? { reason: result.reason } : {}),
       ...(row.sectionNotes ? { sectionNotes: row.sectionNotes } : {}),
+      ...(row.asProgram ? { asProgram: true } : {}),
     };
   });
   return { rows, inferStops: table.hasProgramColumn && !table.hasStopColumn };
@@ -714,6 +729,7 @@ export function entriesFromPlan(
       const entry: SongSetlistEntry = { entryId: `imp-${entries.length}-${songId}`, songId };
       if (Object.keys(overrides).length > 0) entry.overrides = overrides;
       if (row.sectionNotes) entry.sectionNotes = { ...row.sectionNotes };
+      if (row.asProgram) entry.asProgram = true;
       entries.push(entry);
       created.push(entry);
     });

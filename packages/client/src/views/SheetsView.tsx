@@ -82,7 +82,7 @@ export function SheetsView() {
   const sheetSong = song ?? afterProgram?.song;
   const sheet = sheetSong ? sheetForSong(sheetSong, state.sheets, state.songs) : undefined;
   const afterwards = song
-    ? afterwardsForEntry(setlist?.entries ?? [], shownEntry?.entryId, song)
+    ? afterwardsForEntry(setlist?.entries ?? [], shownEntry?.entryId, song, state.songs)
     : undefined;
   const afterwardsNow =
     following && song && afterwards ? afterwardsDue(song, state.transport.positionBeats) : false;

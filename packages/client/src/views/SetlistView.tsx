@@ -416,6 +416,14 @@ function EntryRow({
           <p className="truncate text-base font-semibold">
             <span className="mr-2 font-mono text-stage-muted">{index + 1}</span>
             {played ? <span className="mr-1 text-stage-ok">✓</span> : null}
+            {entry.asProgram ? (
+              <span
+                className="mr-2 rounded bg-stage-warn/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-stage-warn"
+                data-testid={`entry-as-program-${index}`}
+              >
+                PROGRAMM
+              </span>
+            ) : null}
             {song.title}
             {song.stopAfter ? (
               <span className="ml-2 rounded bg-stage-warn/15 px-1.5 py-0.5 text-[10px] font-bold text-stage-warn">
@@ -635,6 +643,11 @@ function EntryRow({
             mono
           />
           <div className="flex flex-wrap gap-2">
+            <ToggleChip
+              label="Als Programmpunkt anzeigen"
+              active={entry.asProgram === true}
+              onClick={() => patchEntry({ asProgram: entry.asProgram !== true })}
+            />
             <ToggleChip
               label="Stop nach dem Song"
               active={song.stopAfter}

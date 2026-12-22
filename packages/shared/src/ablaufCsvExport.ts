@@ -2,11 +2,12 @@
  * Setlist → Ablauf-CSV (Gegenstück zum Import in csvImport.ts). Damit
  * schreibt der Host Änderungen aus der App in die Ablauf-CSV zurück.
  *
- * Format: `Programm;Titel;Tonart;Ending;Notizen;Danach;Sheet;Stop;Sections`.
+ * Format: `Programm;Titel;Tonart;Ending;Notizen;Danach;Sheet;Stop;Sections;Als Programm`.
  * - Songzeile: `Titel` = Live-Locator-Titel, Felder = Setlist-Overrides.
  * - Programmpunkt: eigene Zeile mit `Programm` = Titel, `Notizen`, ohne Titel.
  *   Weil Programmpunkte ausdrücklich dastehen, legt `Danach` beim erneuten
  *   Import keinen zweiten an (und die Stop-Spalte verhindert abgeleitete Stopps).
+ * - `Als Programm`: „ja", wenn der Song als Programmpunkt angezeigt wird.
  * - `Sections`: `Intro: nur Klavier | Chorus#2: leise`.
  *
  * Felder, die es in der CSV nicht gibt (Farbe, Tags, Beschreibung, OSC …),
@@ -26,6 +27,7 @@ export const ABLAUF_CSV_HEADER = [
   'Sheet',
   'Stop',
   'Sections',
+  'Als Programm',
 ] as const;
 
 function cell(value: string | undefined): string {
@@ -39,14 +41,14 @@ export function setlistToAblaufCsv(setlist: Setlist, songs: Song[]): string {
   for (const entry of setlist.entries) {
     if (isProgramEntry(entry)) {
       lines.push(
-        [entry.title || 'Programmpunkt', '', '', '', entry.notes, '', '', '', ''].map(cell).join(';'),
+        [entry.title || 'Programmpunkt', '', '', '', entry.notes, '', '', '', '', ''].map(cell).join(';'),
       );
       continue;
     }
     const song = byId.get(entry.songId);
     if (!song) {
       // Song gibt es in Live nicht (mehr): als Programmpunkt erhalten statt still verlieren
-      lines.push([`⚠ ${entry.songId}`, '', '', '', 'Song fehlt in Live', '', '', '', ''].map(cell).join(';'));
+      lines.push([`⚠ ${entry.songId}`, '', '', '', 'Song fehlt in Live', '', '', '', '', ''].map(cell).join(';'));
       continue;
     }
     const o = entry.overrides ?? {};
@@ -62,6 +64,7 @@ export function setlistToAblaufCsv(setlist: Setlist, songs: Song[]): string {
         o.sheet,
         stop,
         formatSectionNotesCell(entry.sectionNotes),
+        entry.asProgram ? 'ja' : '',
       ]
         .map(cell)
         .join(';'),

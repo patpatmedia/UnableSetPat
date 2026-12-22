@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Setlist, Song } from '@unableset/shared';
+import { isSongAsProgram } from '@unableset/shared';
 import {
   ablaufSearchDirs,
   ablaufSetlistName,
@@ -117,6 +118,16 @@ describe('Ablauf-CSV automatisch übernehmen', () => {
     const entries = result.setlists[1].entries;
     expect(entries.map((entry) => entry.songId ?? entry.kind)).toEqual(['intro@0', 'begrussung@40', 'outro@64']);
     expect(entries[1].overrides?.notes).toBe('emotional begleiten');
+    // Spielt wie ein Song, sieht aber weiter wie ein Programmpunkt aus
+    expect(entries.map(isSongAsProgram)).toEqual([false, true, false]);
+  });
+
+  it('findet den Song auch mit Locator-Nummer und ß (BEGRÜSSUNG ↔ 01.3_BEGRÜßUNG)', () => {
+    const dataDir = tempDir();
+    writeFileSync(join(dataDir, 'ablauf.csv'), '"Programm";"Titel";"Notizen"\n"";"01_Intro";""\n"BEGRÜSSUNG";"";"leise"');
+    const withGreeting = [...songs, song('begrüßung@40', '01.3_BEGRÜßUNG', 40)];
+    const entries = syncAblaufSetlists(findAblaufCsvFiles([dataDir]), withGreeting, [defaultSetlist], 'default').setlists[1].entries;
+    expect(entries[1]).toMatchObject({ songId: 'begrüßung@40', asProgram: true });
   });
 
   it('neuer Song in Live (gleiche CSV): wird in Arrangement-Reihenfolge eingefügt', () => {

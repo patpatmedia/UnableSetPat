@@ -231,6 +231,38 @@ test('Ablauf-Import mit Programmpunkt: Stopp zeigt die Begrüßung, Play startet
   await expect(page.getByText('STOPPED')).toBeVisible();
 });
 
+test('Song nachträglich als Programmpunkt markieren: sieht so aus, spielt weiter', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('tab-setlist').click();
+  await page.getByTestId('setlist-select').selectOption({ label: 'Alle Songs' });
+  // Umschalten läuft über den Host: erst weiter, wenn die Liste da ist
+  await expect(page.getByRole('heading', { name: /^Alle Songs/ })).toBeVisible();
+  await page.getByTestId('setlist-edit-toggle').click();
+  await page.getByTestId('entry-edit-0').click();
+  const chip = page.getByTestId('entry-editor-0').getByRole('switch', { name: 'Als Programmpunkt anzeigen' });
+  await chip.click();
+  await expect(page.getByTestId('entry-as-program-0')).toBeVisible();
+  // Bleibt gespeichert und ist weiter spielbar
+  await page.reload();
+  await page.getByTestId('tab-setlist').click();
+  await expect(page.getByTestId('entry-as-program-0')).toBeVisible();
+  await page.getByTestId('entry-queue-0').click();
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Neonlicht/);
+  await expect(page.getByTestId('current-song-label')).toHaveText('Programmpunkt');
+  await expect(page.getByTestId('performance-entry-0')).toContainText('PROGRAMM');
+  await page.getByTestId('btn-play').click();
+  await expect(page.getByText('PLAYING')).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/programm-song.png` });
+  await page.getByTestId('btn-stop').click();
+  // Und wieder zurück
+  await page.getByTestId('tab-setlist').click();
+  await page.getByTestId('setlist-edit-toggle').click();
+  await page.getByTestId('entry-edit-0').click();
+  await chip.click();
+  await expect(page.getByTestId('entry-as-program-0')).toHaveCount(0);
+});
+
 test('Probemodus: Notizen und Section-Notiz direkt in der Performance-Ansicht bearbeiten', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('btn-stop').click();

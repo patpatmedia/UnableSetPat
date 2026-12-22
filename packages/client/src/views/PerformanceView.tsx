@@ -10,6 +10,7 @@ import {
   afterwardsForEntry,
   findSongAtBeat,
   isProgramEntry,
+  isSongAsProgram,
   isSongEntry,
   sectionAtBeat,
   songBarBeat,
@@ -136,6 +137,8 @@ export function PerformanceView() {
   const resolvedCurrent = currentEntry ? resolveEntry(state, currentEntry) : undefined;
   // Programmpunkt (Begrüßung, Predigt …): wird groß gezeigt, solange er „dran" ist
   const program = isProgramEntry(currentEntry) ? currentEntry : undefined;
+  // Song, der als Programmpunkt markiert ist: spielt normal, Titelzeile und Notiz wie beim Programmpunkt
+  const songAsProgram = isSongAsProgram(currentEntry) && resolvedCurrent !== undefined;
   const nextSongEntry = selectNextSongEntry(state, state.engine.currentEntryId);
   const nextEntryTitle = nextSongEntry?.song.title;
   const queuedSong = selectSongById(state, transport.queuedSongId);
@@ -151,7 +154,7 @@ export function PerformanceView() {
 
   const display = program ? undefined : (resolvedCurrent ?? currentSong);
   const afterwards = display
-    ? afterwardsForEntry(activeSetlist?.entries ?? [], currentEntry?.entryId, display)
+    ? afterwardsForEntry(activeSetlist?.entries ?? [], currentEntry?.entryId, display, state.songs)
     : undefined;
   // Song mit Setlist-Notizen (Section-Notizen), solange der Eintrag zum laufenden Song passt
   const progressSong =
@@ -194,7 +197,15 @@ export function PerformanceView() {
       testId="edit-notes"
       onSave={(value) => editSong('notes', value)}
     >
-      <p className="mt-1 whitespace-pre-line text-stage-warn">{display?.notes}</p>
+      <p
+        className={
+          songAsProgram
+            ? 'mt-3 whitespace-pre-line rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold'
+            : 'mt-1 whitespace-pre-line text-stage-warn'
+        }
+      >
+        {display?.notes}
+      </p>
     </InlineEdit>
   );
   const afterwardsEdit = display ? (
@@ -255,8 +266,11 @@ export function PerformanceView() {
             </div>
           ) : (
           <div className="min-w-0 flex-1">
-            <p className="text-sm uppercase tracking-widest text-stage-muted">
-              {editing ? 'Angezeigter Song' : 'Aktueller Song'}
+            <p
+              className={`text-sm uppercase tracking-widest ${songAsProgram ? 'font-bold text-stage-warn' : 'text-stage-muted'}`}
+              data-testid="current-song-label"
+            >
+              {songAsProgram ? 'Programmpunkt' : editing ? 'Angezeigter Song' : 'Aktueller Song'}
               {canEditSong ? (
                 <span className="ml-3 rounded bg-stage-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-stage-accent">
                   {editing ? 'BEARBEITEN · Ableton unverändert' : 'PROBEMODUS · Klick auf Text bearbeitet'}
