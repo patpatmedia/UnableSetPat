@@ -5,7 +5,8 @@
  * - BandHelper-Export oder beliebige Tabelle mit Titel-Spalte.
  * - Ablauf-CSV (`Titel;Tonart;Ending;Notizen;Danach;Sheet;Stop`): Titel sind
  *   Live-Locator-Titel. Ein nicht leeres `Danach` ergibt zusätzlich einen
- *   Programmpunkt hinter dem Song (`afterwards` bleibt am Song).
+ *   Programmpunkt hinter dem Song (`afterwards` bleibt am Song),
+ *   außer in der vom Host geschriebenen CSV: Dort stehen alle Programmpunkte.
  * - Ablauf-Tabelle aus dem Google-Doc (`PROGRAMM | SONGTITEL | TONART |
  *   ARRANGEMENT`), als CSV, mit Semikolon, Tab oder `|` getrennt. Zeilen ohne
  *   Songtitel sind Programmpunkte, `ENDING:` wird aus dem Arrangement gelöst,
@@ -365,12 +366,15 @@ function parseTable(csv: string): ParsedTable {
     });
   }
 
-  // Ablauf-CSV ohne eigene Programmzeilen: `Danach` ergibt den Programmpunkt
+  // Ablauf-CSV ohne eigene Programmzeilen: `Danach` ergibt den Programmpunkt.
+  // Die vom Host geschriebene CSV (Spalte „Als Programm") nennt alle Punkte
+  // selbst — sonst käme bei jedem Neuladen ein weiterer dazu.
+  const listsAllPrograms = programColumn >= 0 && asProgramColumn >= 0;
   const withDerived: CsvSetlistRow[] = [];
   rows.forEach((row, index) => {
     withDerived.push(row);
     const afterwards = row.program ? undefined : row.fields.afterwards;
-    if (!afterwards || rows[index + 1]?.program) return;
+    if (!afterwards || listsAllPrograms || rows[index + 1]?.program || rows[index + 1]?.asProgram) return;
     const { title, notes } = splitProgramText(afterwards);
     withDerived.push({ title, program: true, derived: true, fields: notes ? { notes } : {} });
   });
@@ -590,7 +594,10 @@ export function planRowsNeedingReview(plan: ImportPlan): ImportPlanRow[] {
   );
 }
 
-export function planSetlistImport(csv: string, songs: Song[]): ImportPlan {
+/** Findet zu einem alten Titel den in Live umbenannten Song. */
+export type RenamedSongLookup = (title: string) => string | undefined;
+
+export function planSetlistImport(csv: string, songs: Song[], renamed?: RenamedSongLookup): ImportPlan {
   const table = parseTable(csv);
   const keys: SongKey[] = songs.map((song) => {
     const prefix = numberPrefix(song.title);
@@ -599,8 +606,14 @@ export function planSetlistImport(csv: string, songs: Song[]): ImportPlan {
   const rows = table.rows.map((row, index): ImportPlanRow => {
     // Programmpunkt, zu dem es in Live einen gleichnamigen Song gibt (z. B.
     // „BEGRÜSSUNG" ↔ Locator „BEGRUSSUNG"): Song übernehmen, Anzeige bleibt Programmpunkt
+    const rowNumber = numberPrefix(row.title)?.number;
     const sameSong = row.program && !row.derived
-      ? keys.filter((key) => programName(key.song.title) === programName(row.title))
+      ? keys.filter(
+          (key) =>
+            programName(key.song.title) === programName(row.title) &&
+            // „07.2 Aufruf + Gebet" ist nicht „06.2 Aufruf + Gebet"
+            (!rowNumber || !key.prefix || key.prefix.number === rowNumber),
+        )
       : [];
     if (sameSong.length === 1) {
       return {
@@ -626,7 +639,9 @@ export function planSetlistImport(csv: string, songs: Song[]): ImportPlan {
       };
     }
     const { block } = parseProgramLabel(row.label);
-    const result = matchTitle(row.title, keys, block);
+    let result = matchTitle(row.title, keys, block);
+    const renamedId = result.match === 'exact' ? undefined : renamed?.(row.title);
+    if (renamedId) result = { match: 'exact', songIds: [renamedId], candidates: [] };
     return {
       index,
       kind: 'song',
@@ -772,7 +787,8 @@ export function setlistFromCsv(
   csv: string,
   songs: Song[],
   resolutions: ImportResolutions = {},
+  renamed?: RenamedSongLookup,
 ): CsvImportResult {
-  const plan = planSetlistImport(csv, songs);
+  const plan = planSetlistImport(csv, songs, renamed);
   return { ...entriesFromPlan(plan, songs, resolutions), plan };
 }

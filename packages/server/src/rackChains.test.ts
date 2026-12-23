@@ -55,6 +55,14 @@ describe('activeChain', () => {
     expect(activeChain(live(0), 1, 'Neu', expected)).toEqual({ value: 0 });
     expect(activeChain({ value: 0, names: ['a', 'b', 'c'] }, 1, '1 KEYS & Flächen', expected)).toEqual({ value: 0 });
   });
+
+  it('zeigt nichts, wenn alle Chains auf demselben Bereich liegen', () => {
+    const layered: SavedTrack[] = [
+      { name: 'Layer', zones: [{ name: 'Pad', min: 0, max: 0 }, { name: 'Strings', min: 0, max: 0 }] },
+    ];
+    expect(activeChain(live(0), 0, 'Layer', layered)).toBeUndefined();
+    expect(activeChain(live(5), 0, 'Layer', layered)).toBeUndefined();
+  });
 });
 
 describe('Set-Datei', () => {

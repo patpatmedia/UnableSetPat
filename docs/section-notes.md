@@ -31,7 +31,7 @@ einmal soll der Wunsch hier festgehalten werden.
     Die Notizen stehen in der Performance-Ansicht immer unter Titel, Tonart
     und Ending und in der Sheets-Ansicht im Kopf.
   - `musicalKey` (Tonart), `ending` (Ending) und `afterwards` („Danach“).
-    „Danach“ wird gegen Songende groß eingeblendet.
+    „Danach“ wird gegen Songende hervorgehoben.
 
 ### Wo ist die Tabelle?
 

@@ -56,6 +56,38 @@ describe('Ablauf-CSV zurückschreiben', () => {
     expect(imported.entries[0]).not.toHaveProperty('overrides.stopAfter');
   });
 
+  it.each([
+    ['Song als Programmpunkt hinter „Danach"', true],
+    ['Programmpunkt in der App gelöscht', false],
+  ])('wiederholtes Neuladen legt nichts neu an: %s', (_name, withSong) => {
+    const live = [...songs, song('d@50', '01.3_BEGRÜßUNG', 50)];
+    let entries: SetlistEntry[] = [
+      { entryId: 'e1', songId: 'b@32', overrides: { afterwards: 'BEGRÜSSUNG – emotional begleiten' } },
+      ...(withSong ? [{ entryId: 'e2', songId: 'd@50', asProgram: true as const }] : []),
+      { entryId: 'e3', songId: 'c@64' },
+    ];
+    const before = shape(entries);
+    for (let i = 0; i < 4; i++) {
+      entries = setlistFromCsv(setlistToAblaufCsv({ ...setlist, entries }, live), live).entries;
+      expect(shape(entries)).toEqual(before);
+    }
+  });
+
+  it('Programmpunkt mit anderer Nummer wird nicht zum gleichnamigen Song', () => {
+    const live = [...songs, song('g@90', '06.2_Aufruf + Gebet', 90)];
+    const program = (title: string): Setlist => ({ ...setlist, entries: [{ entryId: 'p', kind: 'program', title }] });
+    const reload = (title: string) => setlistFromCsv(setlistToAblaufCsv(program(title), live), live).entries[0];
+    expect(reload('07.2. Aufruf + Gebet')).toMatchObject({ kind: 'program', title: '07.2. Aufruf + Gebet' });
+    expect(reload('06.2 Aufruf + Gebet')).toMatchObject({ songId: 'g@90', asProgram: true });
+    expect(reload('Aufruf + Gebet')).toMatchObject({ songId: 'g@90', asProgram: true });
+  });
+
+  it('Song fehlt in Live: Angaben bleiben in der CSV, der Import findet ihn später wieder', () => {
+    const entries: SetlistEntry[] = [{ entryId: 'e', songId: '01-2-hört-die-engel@32', overrides: { musicalKey: 'A-Dur' } }];
+    const csv = setlistToAblaufCsv({ ...setlist, entries }, []);
+    expect(setlistFromCsv(csv, songs).entries[0]).toMatchObject({ songId: 'b@32', overrides: { musicalKey: 'A-Dur' } });
+  });
+
   it('Kopfzeile und Quoting', () => {
     const csv = setlistToAblaufCsv(setlist, songs);
     expect(csv.split('\n')[0]).toBe('"Programm";"Titel";"Tonart";"Ending";"Notizen";"Danach";"Sheet";"Stop";"Sections";"Als Programm"');

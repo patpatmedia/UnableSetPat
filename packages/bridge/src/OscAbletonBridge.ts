@@ -70,6 +70,9 @@ const TRACK_INDEXED_ADDRS = new Set<string>([
   OSC_ADDR.track.getArrangementClipLengths,
 ]);
 
+/** So viele Spuren werden beim Laden gleichzeitig abgefragt (Last in Live bleibt je Takt klein). */
+const TRACK_READ_BATCH = 8;
+
 /** Schutzfenster nach einem Positions-Sprung: veraltete Antworten verwerfen. */
 const POSITION_PIN_MS = 500;
 /**
@@ -430,25 +433,11 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
     const bulkNames =
       numTracks > 0 ? await this.request(OSC_ADDR.song.getTrackNames).catch(() => [] as unknown[]) : [];
     const tracks: TrackInfo[] = [];
-    for (let i = 0; i < numTracks; i++) {
-      if (!this.started) break;
-      const bulkName = bulkNames[i];
-      // Antworten tragen [trackIndex, wert] — sequenziell abfragen, defensiv parsen
-      const [nameArgs, volumeArgs, muteArgs, soloArgs] = [
-        typeof bulkName === 'string'
-          ? [i, bulkName]
-          : await this.request(OSC_ADDR.track.getName, [i]).catch(() => []),
-        await this.request(OSC_ADDR.track.getVolume, [i]).catch(() => []),
-        await this.request(OSC_ADDR.track.getMute, [i]).catch(() => []),
-        await this.request(OSC_ADDR.track.getSolo, [i]).catch(() => []),
-      ];
-      tracks.push({
-        index: i,
-        name: typeof nameArgs[1] === 'string' ? nameArgs[1] : `Track ${i + 1}`,
-        volume: typeof volumeArgs[1] === 'number' ? volumeArgs[1] : 0.85,
-        mute: muteArgs[1] === 1 || muteArgs[1] === true,
-        solo: soloArgs[1] === 1 || soloArgs[1] === true,
-      });
+    // AbletonOSC antwortet nur etwa alle 100 ms, dann aber auf alles, was anliegt.
+    // Einzeln gefragt dauert ein Set mit 139 Spuren fast eine Minute.
+    for (let start = 0; start < numTracks && this.started; start += TRACK_READ_BATCH) {
+      const indices = Array.from({ length: Math.min(TRACK_READ_BATCH, numTracks - start) }, (_, n) => start + n);
+      tracks.push(...(await Promise.all(indices.map((i) => this.readTrack(i, bulkNames[i])))));
     }
     if (!this.started) return tracks;
     this.emit('tracks', tracks);
@@ -458,6 +447,24 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
     for (let i = 0; i < this.volumeListeners; i++) this.send(OSC_ADDR.track.startListenVolume, [i]);
     this.refreshTrackChains();
     return tracks;
+  }
+
+  /** Antworten tragen [trackIndex, wert] und werden darüber zugeordnet — defensiv parsen. */
+  private async readTrack(index: number, knownName: unknown): Promise<TrackInfo> {
+    const read = (address: string) => this.request(address, [index]).catch((): unknown[] => []);
+    const [nameArgs, volumeArgs, muteArgs, soloArgs] = await Promise.all([
+      typeof knownName === 'string' ? [index, knownName] : read(OSC_ADDR.track.getName),
+      read(OSC_ADDR.track.getVolume),
+      read(OSC_ADDR.track.getMute),
+      read(OSC_ADDR.track.getSolo),
+    ]);
+    return {
+      index,
+      name: typeof nameArgs[1] === 'string' ? nameArgs[1] : `Track ${index + 1}`,
+      volume: typeof volumeArgs[1] === 'number' ? volumeArgs[1] : 0.85,
+      mute: muteArgs[1] === 1 || muteArgs[1] === true,
+      solo: soloArgs[1] === 1 || soloArgs[1] === true,
+    };
   }
 
   /** Wie bei den Fadern: einmal anmelden, danach meldet Live nur noch Änderungen. */

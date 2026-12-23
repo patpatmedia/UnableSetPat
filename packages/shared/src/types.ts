@@ -228,6 +228,13 @@ export interface Setlist {
      * gebaut und neue Songs in Arrangement-Reihenfolge eingefügt.
      */
     songIds?: string[];
+    /**
+     * Sections je Song-ID beim letzten Abgleich: Name und Abstand zum Songanfang
+     * in Beats. Damit wandern Section-Notizen mit, wenn eine Section umbenannt wird.
+     */
+    sections?: Record<string, [name: string, offsetBeats: number][]>;
+    /** Setlist ist neuer als die CSV (Zurückschreiben steht aus oder schlug fehl). */
+    unsaved?: true;
   };
 }
 

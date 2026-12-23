@@ -220,7 +220,7 @@ export function PerformanceView() {
     <InlineEdit
       value={afterwards ?? ''}
       editable={canEditSong}
-      placeholder="Danach – was nach dem Song kommt (wird gegen Songende groß eingeblendet)"
+      placeholder="Danach – was nach dem Song kommt (wird gegen Songende hervorgehoben)"
       chipLabel="Danach"
       className="mt-1"
       testId="edit-afterwards"
@@ -230,7 +230,7 @@ export function PerformanceView() {
         data-testid="performance-afterwards"
         className={
           afterwardsDue(display, view.positionBeats)
-            ? 'mt-3 rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold'
+            ? 'mt-2 rounded-lg border border-stage-warn/60 bg-stage-warn/10 px-2 py-1 text-base font-semibold'
             : 'mt-1 text-stage-muted'
         }
       >
@@ -285,15 +285,15 @@ export function PerformanceView() {
                 </span>
               ) : null}
             </p>
-            <h2 className="truncate text-5xl font-black" data-testid="current-song-title">
+            <h2 className="truncate text-5xl leading-[1.15] font-black" data-testid="current-song-title">
               {display?.title ?? '–'}
             </h2>
             {canEditSong ? (
               currentSection ? (
-                <p className="mt-2 text-lg font-semibold text-stage-accent">{currentSection.name}</p>
+                <p className="mt-0.5 text-lg font-semibold text-stage-accent">{currentSection.name}</p>
               ) : null
             ) : (
-              <p className="mt-2 text-lg text-stage-muted">
+              <p className="mt-0.5 text-lg text-stage-muted">
                 {currentSection ? (
                   <>
                     <span className="font-semibold text-stage-accent">{currentSection.name}</span>
@@ -358,7 +358,7 @@ export function PerformanceView() {
                 multiline
                 placeholder={`Notiz nur für diese Section („${noteSection.name}") – erscheint, solange sie läuft`}
                 chipLabel="Section-Notiz"
-                className={noteSection.note || openTarget ? 'mt-3' : ''}
+                className={noteSection.note || openTarget ? 'mt-2' : ''}
                 inputClassName="text-xl"
                 testId="edit-section-note"
                 onOpen={() => {
@@ -373,7 +373,7 @@ export function PerformanceView() {
                 onSave={saveSectionNote}
               >
                 <p
-                  className="mt-3 whitespace-pre-line rounded-xl border-2 border-stage-accent bg-stage-accent/10 px-3 py-2 text-2xl font-semibold"
+                  className="mt-2 whitespace-pre-line rounded-xl border-2 border-stage-accent bg-stage-accent/10 px-3 py-2 text-2xl font-semibold"
                   data-testid="performance-section-note"
                 >
                   {/* Section-Name steht schon darüber; nur zeigen, wenn die Notiz zu einer anderen gehört */}
