@@ -380,7 +380,34 @@ describe('HostApp (WebSocket-Roundtrip)', () => {
     expect(bridge.actions).toContain('mute:1:true');
   });
 
-  it('ignoriert kaputte Frames, ohne die Verbindung zu beenden', async () => {
+  it('lädt Tracks beim Verbinden nur einmal, nicht erneut beim Versions-Update', async () => {
+    const { bridge } = await setup();
+    let calls = 0;
+    const orig = bridge.refreshTracks.bind(bridge);
+    bridge.refreshTracks = async () => {
+      calls += 1;
+      return orig();
+    };
+
+    // Erst offline, dann verbunden, dann erneutes Status-Event mit liveVersion
+    bridge.emit('status', { kind: 'osc', connected: false, remoteAddress: '127.0.0.1', remotePort: 11000 });
+    bridge.emit('status', { kind: 'osc', connected: true, remoteAddress: '127.0.0.1', remotePort: 11000 });
+    bridge.emit('status', {
+      kind: 'osc',
+      connected: true,
+      remoteAddress: '127.0.0.1',
+      remotePort: 11000,
+      liveVersion: '12.1',
+    });
+    expect(calls).toBe(1);
+
+    // Nach echtem Reconnect wieder einmalig laden
+    bridge.emit('status', { kind: 'osc', connected: false, remoteAddress: '127.0.0.1', remotePort: 11000 });
+    bridge.emit('status', { kind: 'osc', connected: true, remoteAddress: '127.0.0.1', remotePort: 11000 });
+    expect(calls).toBe(2);
+  });
+
+    it('ignoriert kaputte Frames, ohne die Verbindung zu beenden', async () => {
     const { port } = await setup();
     const client = await connectClient(port);
     clients.push(client.socket);

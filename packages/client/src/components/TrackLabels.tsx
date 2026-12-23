@@ -16,7 +16,7 @@ const UNITY_GAIN = 0.85;
 /** Live meldet 0 dB als float32 (0.85000002…), das ist noch nicht „über 0 dB". */
 const UNITY_TOLERANCE = 0.001;
 
-export function TrackLabels() {
+export const TrackLabels = memo(function TrackLabels() {
   const tracks = useAppStore((s) => s.tracks);
   if (tracks.length === 0) return null;
   return (
@@ -26,7 +26,7 @@ export function TrackLabels() {
       ))}
     </ul>
   );
-}
+});
 
 /** memo: Bewegt sich ein Fader, wird nur sein Kasten neu gezeichnet. */
 const TrackLabel = memo(function TrackLabel({ track }: { track: TrackInfo }) {

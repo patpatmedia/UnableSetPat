@@ -52,11 +52,23 @@ export interface OscAbletonBridgeOptions {
 }
 
 interface PendingRequest {
-  /** Nur Antworten zu dieser Spur annehmen (Fader-Meldungen kommen auch ungefragt). */
+  /** Nur Antworten zu dieser Spur annehmen (bei Track-Abfragen steht der Index in args[0]). */
   trackIndex?: number;
   resolve: (args: unknown[]) => void;
+  reject: (error: Error) => void;
   timer: NodeJS.Timeout;
 }
+
+/** Track-Adressen, deren Anfrage und Antwort den Track-Index als erstes Argument tragen. */
+const TRACK_INDEXED_ADDRS = new Set<string>([
+  OSC_ADDR.track.getName,
+  OSC_ADDR.track.getVolume,
+  OSC_ADDR.track.getMute,
+  OSC_ADDR.track.getSolo,
+  OSC_ADDR.track.getArrangementClipNames,
+  OSC_ADDR.track.getArrangementClipStarts,
+  OSC_ADDR.track.getArrangementClipLengths,
+]);
 
 /** Schutzfenster nach einem Positions-Sprung: veraltete Antworten verwerfen. */
 const POSITION_PIN_MS = 500;
@@ -114,7 +126,9 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
   private cuePoints: CuePoint[] = [];
 
   private heartbeatTimer: NodeJS.Timeout | null = null;
+  private heartbeatInFlight = false;
   private positionTimer: NodeJS.Timeout | null = null;
+  private refreshTracksInFlight: Promise<TrackInfo[]> | null = null;
   private positionPinBeats: number | null = null;
   private positionPinSetAt = 0;
   /** Anzahl der Spuren (von vorn), deren Fader Live gerade meldet. */
@@ -205,10 +219,14 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
       }
       for (let i = 0; i < this.volumeListeners; i++) this.send(OSC_ADDR.track.stopListenVolume, [i]);
     }
-    for (const queue of this.pending.values()) {
-      for (const request of queue) clearTimeout(request.timer);
-    }
+    const pendingQueues = [...this.pending.values()];
     this.pending.clear();
+    for (const queue of pendingQueues) {
+      for (const request of queue) {
+        clearTimeout(request.timer);
+        request.reject(new Error('Bridge getrennt'));
+      }
+    }
 
     if (this.port) {
       this.port.close();
@@ -296,8 +314,8 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
    * Antwort: Die Spur wird regelmäßig gelesen, und ein verlorenes Paket darf
    * die Akkorde nicht leeren oder verschieben.
    */
-  private async readChordClips(): Promise<CuePoint[]> {
-    const trackNames = await this.request(OSC_ADDR.song.getTrackNames);
+  private async readChordClips(prefetchedTrackNames?: unknown[]): Promise<CuePoint[]> {
+    const trackNames = prefetchedTrackNames ?? (await this.request(OSC_ADDR.song.getTrackNames));
     this.emit('trackNames', trackNames.map(String));
     const clips: CuePoint[] = [];
     for (let index = 0; index < trackNames.length; index++) {
@@ -358,8 +376,11 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
   /** Arrangement-Clips (Name + Start) aller Tracks, deren Name passt — nach Zeit sortiert. */
   private async readClipsOfTracks(
     matches: (trackName: string) => boolean,
+    prefetchedTrackNames?: unknown[],
   ): Promise<CuePoint[]> {
-    const nameArgs = await this.request(OSC_ADDR.song.getTrackNames).catch(() => [] as unknown[]);
+    const nameArgs =
+      prefetchedTrackNames ??
+      (await this.request(OSC_ADDR.song.getTrackNames).catch(() => [] as unknown[]));
     const clips: CuePoint[] = [];
     for (let index = 0; index < nameArgs.length; index++) {
       const trackName = nameArgs[index];
@@ -393,13 +414,29 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
   }
 
   async refreshTracks(): Promise<TrackInfo[]> {
+    if (this.refreshTracksInFlight) return this.refreshTracksInFlight;
+    const run = this.readTracks().finally(() => {
+      if (this.refreshTracksInFlight === run) this.refreshTracksInFlight = null;
+    });
+    this.refreshTracksInFlight = run;
+    return run;
+  }
+
+  private async readTracks(): Promise<TrackInfo[]> {
     const numArgs = await this.request(OSC_ADDR.song.getNumTracks);
     const numTracks = typeof numArgs[0] === 'number' ? numArgs[0] : 0;
+    // Alle Spurnamen in einem einzigen Request holen statt N Einzelabfragen
+    const bulkNames =
+      numTracks > 0 ? await this.request(OSC_ADDR.song.getTrackNames).catch(() => [] as unknown[]) : [];
     const tracks: TrackInfo[] = [];
     for (let i = 0; i < numTracks; i++) {
+      if (!this.started) break;
+      const bulkName = bulkNames[i];
       // Antworten tragen [trackIndex, wert] — sequenziell abfragen, defensiv parsen
       const [nameArgs, volumeArgs, muteArgs, soloArgs] = [
-        await this.request(OSC_ADDR.track.getName, [i]).catch(() => []),
+        typeof bulkName === 'string'
+          ? [i, bulkName]
+          : await this.request(OSC_ADDR.track.getName, [i]).catch(() => []),
         await this.request(OSC_ADDR.track.getVolume, [i]).catch(() => []),
         await this.request(OSC_ADDR.track.getMute, [i]).catch(() => []),
         await this.request(OSC_ADDR.track.getSolo, [i]).catch(() => []),
@@ -412,6 +449,7 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
         solo: soloArgs[1] === 1 || soloArgs[1] === true,
       });
     }
+    if (!this.started) return tracks;
     this.emit('tracks', tracks);
     // Live meldet Fader-Bewegungen dann von selbst (kein Polling) und schickt
     // sofort den aktuellen Stand. Erneutes Anmelden ersetzt den alten Listener.
@@ -466,17 +504,22 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
 
   private startHeartbeat(): void {
     const beat = async () => {
-      if (!this.started) return;
+      if (!this.started || this.heartbeatInFlight) return;
+      this.heartbeatInFlight = true;
       try {
         await this.request(OSC_ADDR.test, [], this.opts.heartbeatTimeoutMs);
+        if (!this.started) return;
         this.lastHeartbeatAt = Date.now();
         if (!this.connected) await this.onLiveAppeared();
       } catch {
+        if (!this.started) return;
         if (this.connected) {
           this.log('Heartbeat-Timeout — Verbindung zu Live verloren, versuche weiter …');
           this.setConnected(false);
           this.stopPositionPolling();
         }
+      } finally {
+        this.heartbeatInFlight = false;
       }
     };
     void beat();
@@ -490,6 +533,7 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
 
     try {
       const version = await this.request(OSC_ADDR.application.getVersion);
+      if (!this.started) return;
       if (version.length > 0) {
         this.liveVersion = version.map(String).join('.');
         this.emit('status', this.getStatus());
@@ -497,6 +541,7 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
     } catch {
       // Version ist rein informativ
     }
+    if (!this.started) return;
 
     for (const prop of OSC_LISTEN_PROPS) {
       this.send(oscStartListen(prop));
@@ -505,6 +550,10 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
     // Position durchgehend pollen — auch im Stop-Zustand, damit die UI
     // Playhead-Bewegungen sieht, die direkt in Live gemacht werden.
     this.startPositionPolling();
+
+    // Spurnamen einmalig lesen und für Lyrics, Sections und Chords teilen (statt 3× abzufragen)
+    const trackNames = await this.request(OSC_ADDR.song.getTrackNames).catch(() => undefined);
+    if (!this.started) return;
 
     await Promise.allSettled([
       this.queryNumber(OSC_ADDR.song.getTempo),
@@ -515,9 +564,15 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
       this.queryNumber(OSC_ADDR.song.getSongLength),
       this.refreshCuePoints().catch(() => undefined),
       this.queryNumber(OSC_ADDR.song.getClipTriggerQuantization),
-      this.refreshLyricLines().catch(() => undefined),
-      this.refreshSectionClips().catch(() => undefined),
-      this.refreshChordClips().catch(() => undefined),
+      this.readClipsOfTracks((name) => name.toLowerCase().startsWith('lyrics'), trackNames)
+        .then((lines) => this.emit('lyricLines', lines))
+        .catch(() => undefined),
+      this.readClipsOfTracks(isSectionsTrackName, trackNames)
+        .then((sections) => this.emit('sectionClips', sections))
+        .catch(() => undefined),
+      this.readChordClips(trackNames)
+        .then((clips) => this.emit('chordClips', clips))
+        .catch(() => undefined),
     ]);
   }
 
@@ -577,14 +632,20 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
       const queue = this.pending.get(address) ?? [];
       const entry: PendingRequest = {
         resolve,
+        reject,
         timer: setTimeout(() => {
-          const current = this.pending.get(address) ?? [];
-          const index = current.indexOf(entry);
-          if (index >= 0) current.splice(index, 1);
+          const current = this.pending.get(address);
+          if (current) {
+            const index = current.indexOf(entry);
+            if (index >= 0) current.splice(index, 1);
+            if (current.length === 0) this.pending.delete(address);
+          }
           reject(new Error(`Timeout für ${address}`));
         }, timeoutMs),
       };
-      if (address === OSC_ADDR.track.getVolume) entry.trackIndex = Number(args[0]);
+      if (TRACK_INDEXED_ADDRS.has(address) && typeof args[0] === 'number') {
+        entry.trackIndex = args[0];
+      }
       queue.push(entry);
       this.pending.set(address, queue);
       this.send(address, args);
@@ -599,6 +660,7 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
     const match = queue?.findIndex((entry) => entry.trackIndex === undefined || entry.trackIndex === values[0]) ?? -1;
     if (queue && match >= 0) {
       const [entry] = queue.splice(match, 1);
+      if (queue.length === 0) this.pending.delete(packet.address);
       clearTimeout(entry.timer);
       entry.resolve(values);
     }
