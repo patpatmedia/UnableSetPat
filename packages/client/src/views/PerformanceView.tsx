@@ -212,7 +212,7 @@ export function PerformanceView() {
     <InlineEdit
       value={afterwards ?? ''}
       editable={canEditSong}
-      placeholder="Danach – was nach dem Song kommt (wird gegen Songende groß eingeblendet)"
+      placeholder="Danach – was nach dem Song kommt (wird gegen Songende hervorgehoben)"
       chipLabel="Danach"
       className="mt-1"
       testId="edit-afterwards"
@@ -222,7 +222,7 @@ export function PerformanceView() {
         data-testid="performance-afterwards"
         className={
           afterwardsDue(display, view.positionBeats)
-            ? 'mt-3 rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold'
+            ? 'mt-2 rounded-lg border border-stage-warn/60 bg-stage-warn/10 px-2 py-1 text-base font-semibold'
             : 'mt-1 text-stage-muted'
         }
       >

@@ -32,7 +32,7 @@ Setlist — **ohne die Live-Session anzufassen** und **ohne Internetverbindung**
   `--sheets-dir`) werden den Songs über den Titel zugeordnet (änderbar im
   Setlist-Editor) und folgen dem laufenden Song — iPad quer: Seiten
   nebeneinander, hoch: untereinander; Tonart, Ending und Notizen darüber,
-  der nächste Programmpunkt („Danach") erscheint zum Songende groß;
+  der nächste Programmpunkt („Danach") wird zum Songende hervorgehoben;
   Song-Teile (`04.2_…`) ohne eigenes Sheet erben das ihres Blocks (`04.1_…`),
   nächster Song wird vorgeladen; Blättern per Wischen oder Pedal (Bild ↑/↓,
   Pfeil ↑/↓), Vorschau anderer Sheets, Vollbild, Hell/Dunkel

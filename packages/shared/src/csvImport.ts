@@ -594,7 +594,10 @@ export function planRowsNeedingReview(plan: ImportPlan): ImportPlanRow[] {
   );
 }
 
-export function planSetlistImport(csv: string, songs: Song[]): ImportPlan {
+/** Findet zu einem alten Titel den in Live umbenannten Song. */
+export type RenamedSongLookup = (title: string) => string | undefined;
+
+export function planSetlistImport(csv: string, songs: Song[], renamed?: RenamedSongLookup): ImportPlan {
   const table = parseTable(csv);
   const keys: SongKey[] = songs.map((song) => {
     const prefix = numberPrefix(song.title);
@@ -636,7 +639,9 @@ export function planSetlistImport(csv: string, songs: Song[]): ImportPlan {
       };
     }
     const { block } = parseProgramLabel(row.label);
-    const result = matchTitle(row.title, keys, block);
+    let result = matchTitle(row.title, keys, block);
+    const renamedId = result.match === 'exact' ? undefined : renamed?.(row.title);
+    if (renamedId) result = { match: 'exact', songIds: [renamedId], candidates: [] };
     return {
       index,
       kind: 'song',
@@ -782,7 +787,8 @@ export function setlistFromCsv(
   csv: string,
   songs: Song[],
   resolutions: ImportResolutions = {},
+  renamed?: RenamedSongLookup,
 ): CsvImportResult {
-  const plan = planSetlistImport(csv, songs);
+  const plan = planSetlistImport(csv, songs, renamed);
   return { ...entriesFromPlan(plan, songs, resolutions), plan };
 }

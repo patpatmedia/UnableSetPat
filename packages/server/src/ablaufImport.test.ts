@@ -157,6 +157,62 @@ describe('Ablauf-CSV automatisch übernehmen', () => {
     expect(second.setlists[1].entries.some((entry) => entry.songId === 'outro@64')).toBe(false);
   });
 
+  describe('in Live umbenannt', () => {
+    const withSections = (base: Song, ...sections: [string, number][]): Song => ({
+      ...base,
+      sections: sections.map(([name, offset], i) => ({
+        id: `${base.id}#${i}`, name, startBeat: base.startBeat + offset, lengthBeats: 8,
+      })),
+    });
+    const header = '"Programm";"Titel";"Tonart";"Notizen";"Danach";"Sections";"Als Programm"';
+    const row = '"";"07.2. Aufruf + Gebet";"H-Dur";"leise";"";"Aufruf#2: raus auf F# | Tag: Drone";""';
+    const old = withSections(song('07-2-aufruf-gebet@40', '07.2. Aufruf + Gebet', 40), ['Aufruf', 0], ['Aufruf', 8], ['Tag', 16]);
+    const start = () => {
+      const dataDir = tempDir();
+      writeFileSync(join(dataDir, 'ablauf.csv'), `${header}\n"";"01_Intro";"";"";"";"";""\n${row}\n"";"02_Outro";"";"";"";"";""`);
+      const first = syncAblaufSetlists(findAblaufCsvFiles([dataDir]), [songs[0], old, songs[1]], [defaultSetlist], 'default');
+      return { dataDir, first };
+    };
+
+    it('Song und Sections: Tonart, Notizen und Section-Notizen wandern mit, auch in die CSV', () => {
+      const { dataDir, first } = start();
+      const fresh = withSections(song('07-2-fürbitte@40', '07.2. Fürbitte', 40), ['Fürbitte', 0], ['Fürbitte', 8], ['Tag', 16]);
+      const live = [songs[0], fresh, songs[1]];
+      const second = syncAblaufSetlists(findAblaufCsvFiles([dataDir]), live, first.setlists, first.activeSetlistId);
+      const [change] = second.changed;
+      expect(change).toMatchObject({ added: [], unmatched: [], renamed: ['07.2. Fürbitte'], writeBack: true });
+      expect(change.setlist.entries).toHaveLength(3);
+      expect(change.setlist.entries[1]).toMatchObject({
+        songId: '07-2-fürbitte@40',
+        overrides: { musicalKey: 'H-Dur', notes: 'leise' },
+        sectionNotes: { 'Fürbitte#2': 'raus auf F#', 'Tag#1': 'Drone' },
+      });
+      const written = writeAblaufCsv(dataDir, change.setlist, live, new Set());
+      expect(readFileSync(join(dataDir, 'ablauf.csv'), 'utf8')).toContain('"07.2. Fürbitte";"H-Dur"');
+      const synced = { ...change.setlist, source: { ...change.setlist.source!, hash: written.status === 'written' ? written.hash : '' } };
+      expect(syncAblaufSetlists(findAblaufCsvFiles([dataDir]), live, [synced], synced.id).changed).toEqual([]);
+    });
+
+    it('nur eine Section: Notiz wandert, der Rest der Setlist bleibt unangetastet', () => {
+      const { dataDir, first } = start();
+      const live = [songs[0], withSections(old, ['Aufruf', 0], ['Gebet', 8], ['Tag', 16]), songs[1]];
+      const [change] = syncAblaufSetlists(findAblaufCsvFiles([dataDir]), live, first.setlists, 'default').changed;
+      expect(change).toMatchObject({ reimported: false, writeBack: true });
+      expect(change.setlist.entries[1].sectionNotes).toEqual({ 'Gebet#1': 'raus auf F#', 'Tag#1': 'Drone' });
+      expect(change.setlist.entries[0]).toBe(first.setlists[1].entries[0]);
+    });
+
+    it('verschobene oder kurz fehlende Sections: Notizen bleiben, wo sie sind', () => {
+      const { dataDir, first } = start();
+      const notes = first.setlists[1].entries[1].sectionNotes;
+      const files = findAblaufCsvFiles([dataDir]);
+      const moved = [songs[0], withSections(old, ['Aufruf', 4], ['Aufruf', 12], ['Tag', 20]), songs[1]];
+      expect(syncAblaufSetlists(files, moved, first.setlists, 'default').setlists[1].entries[1].sectionNotes).toEqual(notes);
+      const empty = [songs[0], { ...old, sections: [] }, songs[1]];
+      expect(syncAblaufSetlists(files, empty, first.setlists, 'default').changed).toEqual([]);
+    });
+  });
+
   it('ohne Songs aus Live passiert nichts (später erneut)', () => {
     const dataDir = tempDir();
     writeFileSync(join(dataDir, 'ablauf.csv'), CSV);

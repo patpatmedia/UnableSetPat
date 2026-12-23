@@ -217,7 +217,7 @@ export function SheetsView() {
       {afterwardsNow && afterwards ? (
         <div
           data-testid="sheets-afterwards"
-          className="rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-lg font-semibold"
+          className="rounded-lg border border-stage-warn/60 bg-stage-warn/10 px-2 py-1 text-sm font-semibold"
         >
           <span className="font-black text-stage-warn">DANACH:</span> {afterwards}
         </div>
