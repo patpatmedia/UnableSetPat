@@ -351,6 +351,31 @@ describe('OscAbletonBridge (Integration, UDP localhost)', () => {
     expect(simulator.tracks[0].solo).toBe(true);
   });
 
+  it('liest viele Spuren in Gruppen statt einzeln, in richtiger Reihenfolge', async () => {
+    const { bridge, simulator } = await setup();
+    simulator.tracks.length = 0;
+    for (let i = 0; i < 139; i++) {
+      simulator.tracks.push({ name: `Spur ${i}`, volume: i / 200, mute: i % 2 === 0, solo: i % 3 === 0 });
+    }
+    await bridge.connect();
+    await waitForConnected(bridge);
+    const inner = bridge as unknown as { request(address: string, ...rest: unknown[]): Promise<unknown[]> };
+    const request = inner.request.bind(bridge);
+    let open = 0;
+    let peak = 0;
+    inner.request = (address, ...rest) => {
+      if (address !== '/live/track/get/volume') return request(address, ...rest);
+      peak = Math.max(peak, ++open);
+      return request(address, ...rest).finally(() => open--);
+    };
+    const tracks = await bridge.refreshTracks();
+    expect(peak).toBe(8);
+    expect(tracks.map(({ index, name, mute, solo }) => ({ index, name, mute, solo }))).toEqual(
+      simulator.tracks.map(({ name, mute, solo }, index) => ({ index, name, mute, solo })),
+    );
+    tracks.forEach((track, i) => expect(track.volume).toBeCloseTo(i / 200, 5));
+  });
+
   it('meldet den Chain Selector eines Instrument-Racks und den Set-Pfad ohne Polling', async () => {
     const { bridge, simulator } = await setup();
     simulator.tracks[1].rack = { value: 0, chains: ['Pad', 'Strings'] };
