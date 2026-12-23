@@ -1,8 +1,8 @@
 /**
- * Probemodus-Schalter „Live / Bearbeiten" + ⟳ „Locators neu laden" für den App-Kopf
- * (neben Host/Ableton).
- * Bedienbar nur in der Performance-Ansicht (sonst unsichtbarer Platzhalter) und nur, solange der Probemodus an
- * ist, die Ansicht entsperrt ist und es eine aktive Setlist gibt.
+ * Probemodus-Schalter „Live / Bearbeiten" für den App-Kopf (neben Host/Ableton).
+ * Bedienbar nur in der Performance- und Setlist-Ansicht (sonst unsichtbarer
+ * Platzhalter) und nur, solange der Probemodus an ist, die Ansicht entsperrt
+ * ist und es eine aktive Setlist gibt.
  */
 
 import type { PlaybackMode } from "../editMode.js";
@@ -11,7 +11,6 @@ import {
   selectPlaybackMode,
   useAppStore,
 } from "../store.js";
-import { send } from "../ws.js";
 
 const OPTIONS: { value: PlaybackMode; label: string; hint: string }[] = [
   { value: "live", label: "Live", hint: "Klick springt in Ableton" },
@@ -25,7 +24,7 @@ const OPTIONS: { value: PlaybackMode; label: string; hint: string }[] = [
 export function RehearsalModeSwitch() {
   // Auf den anderen Tabs bleibt der Platz frei (unsichtbar), damit die Tabs im
   // Kopf beim Wechseln nicht verrutschen.
-  const onPerformance = useAppStore((s) => s.view === "performance");
+  const usable = useAppStore((s) => s.view === "performance" || s.view === "setlist");
   const visible = useAppStore(
     (s) =>
       s.rehearsalMode &&
@@ -38,9 +37,9 @@ export function RehearsalModeSwitch() {
 
   return (
     <div
-      className={`flex items-center gap-1 ${onPerformance ? "" : "invisible"}`}
-      aria-hidden={!onPerformance}
-      inert={!onPerformance}
+      className={`flex items-center gap-1 ${usable ? "" : "invisible"}`}
+      aria-hidden={!usable}
+      inert={!usable}
     >
       <div
         role="radiogroup"
@@ -69,20 +68,6 @@ export function RehearsalModeSwitch() {
           </button>
         ))}
       </div>
-      <button
-        type="button"
-        onClick={() => {
-          send({ type: "refreshLocators" });
-          // Akkord-Spur wird mitgelesen — danach das Laufband neu laden
-          setTimeout(() => useAppStore.getState().bumpChordsRevision(), 1500);
-        }}
-        aria-label="Locators neu laden"
-        title="Locators neu laden"
-        data-testid="performance-refresh-locators"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-lg text-stage-muted hover:bg-stage-surface-2 hover:text-stage-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stage-accent"
-      >
-        <span aria-hidden="true">⟳</span>
-      </button>
     </div>
   );
 }

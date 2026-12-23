@@ -12,10 +12,12 @@ import type { ProgramSetlistEntry, Setlist, SetlistEntry, Song, SongSetlistEntry
 import {
   resolveEntry,
   selectActiveSetlist,
+  selectPlaybackMode,
   selectSongById,
   useAppStore,
 } from '../store.js';
 import { send } from '../ws.js';
+import { navigate } from '../navigation.js';
 import { formatBeatsAsDuration } from '../format.js';
 import { TransportControls } from '../components/TransportControls.js';
 import { IconButton, LabeledTextarea, ToggleChip } from '../components/ui.js';
@@ -29,21 +31,37 @@ function newEntryId(songId: string): string {
   return `e${Date.now().toString(36)}-${entryCounter}-${songId}`;
 }
 
-/** Reihenfolge und Einträge nur im Bearbeiten-Modus änderbar; Cuen geht immer. */
+/** Probemodus „Bearbeiten": Tippen setzt nur die Ansicht, Ableton bleibt, wo es ist. */
+function useViewOnly(): boolean {
+  return useAppStore((s) => selectPlaybackMode(s) === 'edit');
+}
+
+/**
+ * Reihenfolge und Einträge nur nach „✎ Bearbeiten" änderbar. Im Probemodus
+ * „Bearbeiten" gesperrt: Der Guard in `ws.ts` würde die Änderungen verwerfen.
+ */
 function useCanEditSetlist(): boolean {
   const locked = useAppStore((s) => s.locked);
   const editing = useAppStore((s) => s.setlistEditing);
-  return !locked && editing;
+  const viewOnly = useViewOnly();
+  return !locked && editing && !viewOnly;
 }
 
 export function SetlistView() {
   const setlist = useAppStore(selectActiveSetlist);
   const canEdit = useCanEditSetlist();
+  const viewOnly = useViewOnly();
 
   return (
     <div className="flex flex-col gap-4" data-testid="setlist-view">
       <TransportControls />
       <SetlistPicker />
+      {viewOnly ? (
+        <p className="text-sm text-stage-muted" role="status" data-testid="setlist-view-only-hint">
+          Klicks springen nicht in Ableton – der gewählte Eintrag wird in der Performance-Ansicht angezeigt.
+          Setlist wechseln oder umbauen geht im Modus „Live“.
+        </p>
+      ) : null}
       {/* minmax(0, …): lange Notizen dürfen die Spalten nicht aufblähen */}
       <div className={`grid gap-4 ${canEdit && setlist ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : ''}`}>
         {setlist ? <EntryList setlist={setlist} /> : <p className="text-stage-muted">Keine Setlist.</p>}
@@ -61,7 +79,8 @@ function SetlistPicker() {
   const setlists = useAppStore((s) => s.setlists);
   const activeSetlistId = useAppStore((s) => s.activeSetlistId);
   const locked = useAppStore((s) => s.locked);
-  const editing = useAppStore((s) => s.setlistEditing);
+  const viewOnly = useViewOnly();
+  const editing = useCanEditSetlist();
   const setEditing = useAppStore((s) => s.setSetlistEditing);
   const [importOpen, setImportOpen] = useState(false);
 
@@ -76,8 +95,9 @@ function SetlistPicker() {
         id="setlist-select"
         data-testid="setlist-select"
         value={activeSetlistId}
+        disabled={viewOnly}
         onChange={(event) => send({ type: 'setlistActivate', setlistId: event.target.value })}
-        className="min-h-11 rounded-lg border border-stage-border bg-stage-surface-2 px-3 font-semibold"
+        className="disabled:opacity-40 min-h-11 rounded-lg border border-stage-border bg-stage-surface-2 px-3 font-semibold"
       >
         {setlists.map((setlist) => (
           <option key={setlist.id} value={setlist.id}>
@@ -89,11 +109,12 @@ function SetlistPicker() {
         type="button"
         data-testid="setlist-edit-toggle"
         aria-pressed={editing}
+        disabled={viewOnly}
         onClick={() => {
           setEditing(!editing);
           setImportOpen(false);
         }}
-        className={`min-h-11 rounded-lg border px-3 text-sm font-semibold ${
+        className={`min-h-11 rounded-lg border px-3 text-sm font-semibold disabled:opacity-40 ${
           editing
             ? 'border-stage-warn bg-stage-warn/15 text-stage-warn'
             : 'border-stage-border bg-stage-surface-2 hover:bg-stage-border/40'
@@ -145,7 +166,7 @@ function SetlistPicker() {
           </button>
         ) : null}
       </div>
-      {importOpen ? <SetlistImportPanel onDone={() => setImportOpen(false)} /> : null}
+      {importOpen && editing ? <SetlistImportPanel onDone={() => setImportOpen(false)} /> : null}
     </div>
   );
 }
@@ -248,7 +269,12 @@ function EntryList({ setlist }: { setlist: Setlist }) {
         {!locked ? (
           <button
             type="button"
-            onClick={() => send({ type: 'refreshLocators' })}
+            data-testid="refresh-locators"
+            onClick={() => {
+              send({ type: 'refreshLocators' });
+              // Akkord-Spur wird mitgelesen — danach das Laufband neu laden
+              setTimeout(() => useAppStore.getState().bumpChordsRevision(), 1500);
+            }}
             className="min-h-11 rounded-lg border border-stage-border bg-stage-surface-2 px-3 text-sm hover:bg-stage-border/40"
           >
             ⟳ Locators neu laden
@@ -314,6 +340,17 @@ function EntryList({ setlist }: { setlist: Setlist }) {
   );
 }
 
+/** Markierung wie in der Performance-Setlist: hier steht die Ansicht, nicht Ableton. */
+const VIEWED_OUTLINE = 'outline-2 outline-dashed outline-offset-1 outline-stage-accent';
+
+function ViewedBadge() {
+  return (
+    <span className="shrink-0 text-xs font-bold text-stage-accent" data-testid="setlist-entry-viewed">
+      ✎ angezeigt
+    </span>
+  );
+}
+
 function EntryRow({
   entry,
   song,
@@ -344,6 +381,8 @@ function EntryRow({
   const liveSong = useAppStore((s) => selectSongById(s, entry.songId));
 
   const isCurrent = engine.currentEntryId === entry.entryId;
+  const viewOnly = useViewOnly();
+  const isViewed = useAppStore((s) => viewOnly && s.viewCursor?.entryId === entry.entryId);
   const isQueued = engine.queued?.entryId === entry.entryId ||
     (engine.queued && !engine.queued.entryId && engine.queued.songId === entry.songId);
 
@@ -396,7 +435,7 @@ function EntryRow({
           : isCurrent && transport.currentSongId === song.id
             ? 'border-stage-accent bg-stage-accent/10'
             : 'border-stage-border bg-stage-surface'
-      } ${song.skip ? 'opacity-40' : ''} ${played ? 'opacity-60' : ''}`}
+      } ${song.skip ? 'opacity-40' : ''} ${played ? 'opacity-60' : ''} ${isViewed ? VIEWED_OUTLINE : ''}`}
       style={song.color ? { borderLeftColor: song.color, borderLeftWidth: 4 } : undefined}
     >
       <div className="flex min-h-14 items-center gap-2 px-3 py-2">
@@ -409,9 +448,9 @@ function EntryRow({
           type="button"
           data-testid={`entry-queue-${index}`}
           disabled={locked}
-          onClick={() => send({ type: 'queue', songId: entry.songId, entryId: entry.entryId })}
+          onClick={() => navigate({ kind: 'entry', entryId: entry.entryId })}
           className="min-w-0 flex-1 text-left"
-          title="Klicken zum Cuen"
+          title={viewOnly ? 'Klicken zum Anzeigen (Ableton bleibt, wo es ist)' : 'Klicken zum Cuen'}
         >
           <p className="truncate text-base font-semibold">
             <span className="mr-2 font-mono text-stage-muted">{index + 1}</span>
@@ -460,6 +499,7 @@ function EntryRow({
             </p>
           ) : null}
         </button>
+        {isViewed ? <ViewedBadge /> : null}
         <span className="font-mono text-sm text-stage-muted tabular-nums">
           {song.lengthBeats > 0 ? formatBeatsAsDuration(song.lengthBeats, song.bpm ?? bpm) : '–'}
         </span>
@@ -707,6 +747,8 @@ function ProgramEntryRow({
   const isPlaying = useAppStore((s) => s.transport.isPlaying);
   const canEdit = useCanEditSetlist();
   const isCurrent = engine.currentEntryId === entry.entryId;
+  const viewOnly = useViewOnly();
+  const isViewed = useAppStore((s) => viewOnly && s.viewCursor?.entryId === entry.entryId);
 
   const patchProgram = (patch: Partial<Pick<ProgramSetlistEntry, 'title' | 'notes'>>) => {
     onUpdate((entries) =>
@@ -734,7 +776,7 @@ function ProgramEntryRow({
       }}
       className={`rounded-xl border-2 border-dashed transition-colors ${
         isCurrent ? 'border-stage-warn bg-stage-warn/15' : 'border-stage-border bg-stage-surface-2/60'
-      } ${played ? 'opacity-60' : ''}`}
+      } ${played ? 'opacity-60' : ''} ${isViewed ? VIEWED_OUTLINE : ''}`}
     >
       <div className="flex min-h-12 items-center gap-2 px-3 py-2">
         {canEdit ? (
@@ -746,12 +788,14 @@ function ProgramEntryRow({
           type="button"
           data-testid={`entry-queue-${index}`}
           disabled={locked}
-          onClick={() => send({ type: 'selectEntry', entryId: entry.entryId })}
+          onClick={() => navigate({ kind: 'entry', entryId: entry.entryId })}
           className="min-w-0 flex-1 text-left"
           title={
-            isPlaying
-              ? 'Programmpunkt — kein Playback, wählbar bei Stop'
-              : 'Auswählen (bewegt Live nicht) — Play startet den nächsten Song'
+            viewOnly
+              ? 'Klicken zum Anzeigen (Ableton bleibt, wo es ist)'
+              : isPlaying
+                ? 'Programmpunkt — kein Playback, wählbar bei Stop'
+                : 'Auswählen (bewegt Live nicht) — Play startet den nächsten Song'
           }
         >
           <p className="text-base font-semibold">
@@ -768,6 +812,7 @@ function ProgramEntryRow({
             </p>
           ) : null}
         </button>
+        {isViewed ? <ViewedBadge /> : null}
         <span className="font-mono text-sm text-stage-muted">–</span>
         {canEdit ? (
           <div className="flex items-center gap-1">
