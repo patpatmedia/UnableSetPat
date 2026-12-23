@@ -599,7 +599,7 @@ describe('SetlistEngine', () => {
       expect(bridge.actions).not.toContain('loopEnabled:false');
     });
 
-    it('Songende bei aktivem Loop: läuft Live wirklich weiter, greift Autoplay eine Meldung später', () => {
+    it('Songende bei aktivem Loop: läuft Live wirklich weiter, greift Autoplay einen Beat später', () => {
       const atEnd = makeSong('d', 200, 48, {
         sections: [
           { id: 'd#0', name: 'Aufruf', startBeat: 200, lengthBeats: 24 },
@@ -611,7 +611,9 @@ describe('SetlistEngine', () => {
       tick(247.9);
       tick(248.1); // Loop wurde in Live ausgeschaltet
       expect(jumps()).toEqual([]);
-      tick(248.3);
+      tick(248.6);
+      expect(jumps()).toEqual([]);
+      tick(249.1);
       expect(jumps()).toEqual([0]); // Autoplay: nächster Eintrag e-a
     });
 
@@ -663,6 +665,86 @@ describe('SetlistEngine', () => {
       expect(bridge.actions).toContain('jump:1');
       tick(848.1);
       expect(engine.getState().currentEntryId).toBe('e-h');
+    });
+
+    describe('Umlauf-Meldungen aus Live beenden den Loop nicht', () => {
+      const stillLooping = () => {
+        expect(engine.getState().loopSectionId).toBe('g#0');
+        expect(engine.getState().currentEntryId).toBe('e-g');
+        expect(bridge.loop.enabled).toBe(true);
+        expect(bridge.actions.filter((a) => /^(jump|pos|stop|loopEnabled)/.test(a))).toEqual([]);
+      };
+
+      it('zwei Meldungen mit derselben End-Position (z. B. Tempo/Taktart ändert sich am Umlauf)', () => {
+        setup(8);
+        tick(640.1);
+        for (let round = 0; round < 4; round++) {
+          tick(647.9);
+          tick(648);
+          tick(648);
+          tick(640.1);
+        }
+        stillLooping();
+      });
+
+      it('mehrere Meldungen knapp hinter dem Ende', () => {
+        setup(8);
+        tick(640.1);
+        for (let round = 0; round < 4; round++) {
+          tick(647.9);
+          tick(648.05);
+          tick(648.25);
+          tick(648.45);
+          tick(640.6);
+        }
+        stillLooping();
+      });
+
+      it('schließt direkt ein anderer Loop-Song an, übernimmt der nicht', () => {
+        setup(8);
+        const greeting = makeSong('g', 640, 8, {
+          sections: [{ id: 'g#0', name: 'Loop', startBeat: 640, lengthBeats: 8, loop: loopFull }],
+        });
+        engine.setSongs([
+          greeting,
+          makeSong('h', 648, 8, {
+            sections: [{ id: 'h#0', name: 'Loop 2', startBeat: 648, lengthBeats: 8, loop: loopFull }],
+          }),
+        ]);
+        tick(640.1);
+        for (let round = 0; round < 4; round++) {
+          tick(647.9);
+          tick(648);
+          tick(640.1);
+        }
+        stillLooping();
+      });
+
+      it('Umlauf landet minimal vor dem Loop-Anfang: der Song davor gilt nicht als beendet', () => {
+        setup(8);
+        const greeting = makeSong('g', 640, 8, {
+          sections: [{ id: 'g#0', name: 'Loop', startBeat: 640, lengthBeats: 8, loop: loopFull }],
+        });
+        engine.setSongs([makeSong('v', 600, 40, { stopAfter: true }), greeting, makeSong('h', 848, 32)]);
+        tick(640.1);
+        for (let round = 0; round < 4; round++) {
+          tick(647.9);
+          tick(639.9999);
+          tick(640.2);
+        }
+        stillLooping();
+      });
+
+      it('läuft Live wirklich über das Ende hinaus, geht es nach einem Beat in den nächsten Song', () => {
+        setup(8);
+        tick(640.1);
+        tick(647.9);
+        for (const beat of [648.1, 648.3, 648.5, 648.7, 648.9]) tick(beat);
+        expect(jumps()).toEqual([]);
+        tick(649.1);
+        expect(jumps()).toEqual([848]);
+        expect(engine.getState().currentEntryId).toBe('e-h');
+      });
     });
   });
 

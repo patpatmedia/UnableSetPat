@@ -97,6 +97,22 @@ describe('OscAbletonBridge (Integration, UDP localhost)', () => {
     expect(emitted).toEqual([]);
   });
 
+  it('ein Timeout beim Lesen der Sections-Spur meldet keine leeren Sections (ein laufender Loop ginge sonst verloren)', async () => {
+    const { bridge: current, simulator: sim } = await setup();
+    await current.connect();
+    await waitFor<BridgeStatus>((resolve) =>
+      current.on('status', (status) => status.connected && resolve(status)),
+    );
+    let emitted = 0;
+    current.on('sectionClips', () => (emitted += 1));
+    sim.close();
+    simulator = null;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    emitted = 0;
+    await expect(current.refreshSectionClips()).rejects.toThrow('Timeout');
+    expect(emitted).toBe(0);
+  });
+
   it('liest Lyrics- und Sections-Clips über die AbletonOSC-Clip-Adressen, Quantisierung und Locator-Index', async () => {
     const simPort = await freeUdpPort();
     const localPort = await freeUdpPort();

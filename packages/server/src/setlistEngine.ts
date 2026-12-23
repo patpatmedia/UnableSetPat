@@ -53,6 +53,14 @@ const ARRIVAL_TOLERANCE_BEATS = 2;
 /** Springt Live bis so weit hinter der Grenze nicht, springt der Host selbst. */
 const FALLBACK_GRACE_BEATS = 0.5;
 /**
+ * Beim Umlauf eines Section-Loops meldet Live mitunter das Loop-Ende oder eine
+ * Position knapp dahinter, auch mehrfach (jede Tempo-/Taktart-Meldung trägt
+ * dieselbe Position noch einmal). Erst ab hier gilt der Loop als verlassen.
+ */
+const LOOP_EXIT_BEATS = 1;
+/** So weit vor dem Loop-Anfang zählt eine Meldung nach dem Umlauf noch als Anfang (Rundung). */
+const LOOP_WRAP_TOLERANCE_BEATS = 0.05;
+/**
  * Sprünge ohne Locator führt der Host selbst aus. AbletonOSC arbeitet Befehle
  * nur in seinem ~100-ms-Takt ab, und in genau diesem Takt kommen auch die
  * Positionsmeldungen. Der Host weiß deshalb, an welcher Position Live den
@@ -107,8 +115,6 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   private lastSectionId: string | undefined;
   /** Auto-Loop dieser Section wurde beendet — bis zum Verlassen nicht neu setzen. */
   private loopDismissedId: string | undefined;
-  /** Song, dessen Ende bei aktivem Loop erreicht wurde (siehe tick, Schritt 2). */
-  private loopEndPending: SongId | undefined;
   /** Wie oft der aktive Section-Loop schon zurückgesprungen ist. */
   private loopWraps = 0;
   /**
@@ -527,6 +533,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       this.loopWraps = 0;
       if (this.loopDismissedId === sectionId) this.loopDismissedId = undefined;
     } else {
+      this.log(`Loop gelöst: ${section.name} (Befehl „Loop beenden")`);
       this.bridge.setLoopEnabled(false);
       delete this.state.loopSectionId;
       // Auto-Loop nicht sofort wieder setzen, solange der Playhead hier ist
@@ -542,8 +549,9 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     this.armed = null;
   }
 
-  private clearSectionLoop(): void {
+  private clearSectionLoop(reason: string): void {
     if (!this.state.loopSectionId) return;
+    this.log(`Loop gelöst: ${this.activeLoop()?.name ?? this.state.loopSectionId} (${reason})`);
     this.bridge.setLoopEnabled(false);
     // Auto-Loop erst nach Verlassen der Section wieder zulassen
     this.loopDismissedId = this.state.loopSectionId;
@@ -602,10 +610,16 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
         if (before > 0 && before <= MAX_PHASE_OFFSET_BEATS + EPSILON) now = this.landingBeats;
         else this.landingBeats = null;
       }
+      if (transport.isPlaying && this.wrappedBeforeLoopStart(prev, now)) {
+        // Rundung beim Umlauf: sonst gälte der Song davor als aktuell und gleich als beendet
+        now = this.activeLoop()?.startBeat ?? now;
+        this.landingBeats = now;
+      }
       this.prevPositionBeats = now;
       let jumped = false;
       const delta = now - prev;
-      if (transport.isPlaying && delta > 0 && delta < 1) {
+      const atLoopEnd = transport.isPlaying && this.atActiveLoopEnd(prev, now);
+      if (transport.isPlaying && delta > 0 && delta < 1 && !atLoopEnd) {
         this.stepBeats = this.stepBeats > 0 ? this.stepBeats * 0.7 + delta * 0.3 : delta;
       }
 
@@ -613,13 +627,12 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
         // Stop verwirft Lives gequeueten Locator-Sprung
         if (this.armed?.viaLoop) this.bridge.setLoopEnabled(false);
         this.armed = null;
-        this.loopEndPending = undefined;
       } else if (this.armed) {
         jumped = this.followArmedJump(prev, now);
       } else {
         // 0) Kommt eine Grenze in Reichweite, den Sprung an Live übergeben
         //    (Locator, sonst bei Rückwärts-Sprüngen über die Loop-Klammer)
-        this.armCueJumpIfDue(now, transport);
+        if (!atLoopEnd || this.state.queued) this.armCueJumpIfDue(now, transport);
         if (!this.armed) this.armLoopJumpIfDue(now, transport);
 
         // 1) Gequeueter Sprung an der Modus-Grenze (Host springt selbst)
@@ -647,30 +660,24 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
           }
         }
 
+        // Loop-Ende erreicht, aber noch kein Umlauf gemeldet: abwarten. Die
+        // Meldung zählt nicht als Fortschritt — geht es wirklich weiter, sieht
+        // eine spätere Meldung das Songende noch als frisch überschritten.
+        if (!jumped && !this.armed && atLoopEnd) {
+          this.prevPositionBeats = prev;
+          return;
+        }
+
         // 2) Songende erreicht → Autoplay/STOP über die Setlist-Reihenfolge
         //    (weit nach vorn gesetzt ist kein Songende: dort normal weitermachen)
         const seeked = delta > SEEK_BEATS;
-        if (seeked) this.loopEndPending = undefined;
         if (!jumped && !this.armed && !seeked) {
-          // Ein Section-Loop am Songende (z. B. „Gebet +LOOPFULL") wirft den
-          // Playhead zurück; Live meldet beim Umlauf mitunter genau die
-          // End-Position. Erst die nächste Meldung entscheidet: zurück im
-          // Loop = Umlauf, weiter hinter dem Ende = Song wirklich vorbei.
-          const pending = this.loopEndPending;
-          this.loopEndPending = undefined;
-          const pendingSong = pending ? this.songById(pending) : undefined;
-          const song = pendingSong ?? findSongAtBeat(this.songs, prev);
-          if (song) {
-            const end = song.startBeat + song.lengthBeats;
-            const passed = pendingSong ? now >= end - 1e-9 : crossedBoundary(prev, now, end);
-            if (passed && !pendingSong && this.loopEndsAt(end)) {
-              this.loopEndPending = song.id;
-            } else if (passed) {
-              const entry = this.entryForSong(song.id);
-              const resolved = entry ? (this.resolvedSong(entry) ?? song) : song;
-              this.handleSongEnd(resolved, entry);
-              jumped = true;
-            }
+          const song = findSongAtBeat(this.songs, prev);
+          if (song && crossedBoundary(prev, now, song.startBeat + song.lengthBeats)) {
+            const entry = this.entryForSong(song.id);
+            const resolved = entry ? (this.resolvedSong(entry) ?? song) : song;
+            this.handleSongEnd(resolved, entry);
+            jumped = true;
           }
         }
       }
@@ -793,7 +800,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     // Im letzten Takt vor der Grenze, aber mit Luft für zwei Meldeschritte
     if (remaining > barBeats + EPSILON || remaining <= 2 * step + EPSILON) return;
 
-    this.clearSectionLoop();
+    this.clearSectionLoop('gecueter Sprung');
     this.bridge.setLoop(target, boundary - target, true);
     this.armed = {
       kind: 'queued',
@@ -834,14 +841,14 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       if (this.loopDismissedId !== section?.id) this.loopDismissedId = undefined;
     }
 
-    let looped = this.state.loopSectionId ? this.sectionById(this.state.loopSectionId) : undefined;
+    let looped = this.activeLoop();
     // Loop verlassen (Klick in Live): Er darf den nächsten Auto-Loop nicht blockieren
     const leftBehind = looped !== undefined && now > looped.startBeat + looped.lengthBeats + FALLBACK_GRACE_BEATS;
     const otherAutoLoop =
       looped !== undefined && section?.loop !== undefined &&
       section.id !== looped.id && section.id !== this.loopDismissedId;
     if (leftBehind || otherAutoLoop) {
-      this.clearSectionLoop();
+      this.clearSectionLoop('verlassen');
       this.loopDismissedId = undefined;
       looped = undefined;
       this.emitChanged();
@@ -854,7 +861,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
         const count = looped.loop?.count;
         if (typeof count === 'number' && this.loopWraps >= count - 1) {
           this.loopDismissedId = looped.id;
-          this.clearSectionLoop();
+          this.clearSectionLoop('Durchläufe erreicht');
           this.emitChanged();
           return;
         }
@@ -864,7 +871,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
         const boundary = jumpBoundaryFor(this.jumpModeAt(song, now), now, transport.timeSig, song);
         const barBeats = quarterBeatsPerBar(transport.timeSig);
         if (boundary !== null && Math.abs(boundary - end) < EPSILON && end - now <= barBeats) {
-          this.clearSectionLoop();
+          this.clearSectionLoop('gecueter Sprung');
           this.emitChanged();
         }
       }
@@ -891,10 +898,26 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     return section.loop !== undefined && section.id !== this.loopDismissedId;
   }
 
-  /** Endet der aktive Section-Loop genau an dieser Position? */
-  private loopEndsAt(beats: number): boolean {
-    const looped = this.state.loopSectionId ? this.sectionById(this.state.loopSectionId) : undefined;
-    return looped !== undefined && Math.abs(looped.startBeat + looped.lengthBeats - beats) < EPSILON;
+  private activeLoop(): Section | undefined {
+    return this.state.loopSectionId ? this.sectionById(this.state.loopSectionId) : undefined;
+  }
+
+  /** Aus dem aktiven Loop heraus am Loop-Ende (oder knapp dahinter) — Umlauf oder verlassen? */
+  private atActiveLoopEnd(prev: number, now: number): boolean {
+    const looped = this.activeLoop();
+    if (!looped || now - prev > SEEK_BEATS) return false;
+    const end = looped.startBeat + looped.lengthBeats;
+    return prev >= looped.startBeat && prev < end && now >= end - 1e-9 && now < end + LOOP_EXIT_BEATS;
+  }
+
+  /** Umlauf des aktiven Loops, der minimal vor dem Loop-Anfang gemeldet wird. */
+  private wrappedBeforeLoopStart(prev: number, now: number): boolean {
+    const looped = this.activeLoop();
+    if (!looped) return false;
+    return (
+      now < prev && now < looped.startBeat && now >= looped.startBeat - LOOP_WRAP_TOLERANCE_BEATS &&
+      prev >= looped.startBeat && prev < looped.startBeat + looped.lengthBeats
+    );
   }
 
   private sectionById(sectionId: string): Section | undefined {
@@ -931,7 +954,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
 
   private arm(jump: ArmedJump, cue: { index: number }): void {
     // Ein Section-Loop würde Live vor der Grenze zurückwerfen
-    this.clearSectionLoop();
+    this.clearSectionLoop('Sprung an Live übergeben');
     this.bridge.jumpToCuePoint(cue.index);
     this.armed = jump;
     this.log(`Locator-Sprung an Live übergeben → Beat ${jump.target}`);
@@ -993,7 +1016,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
 
   private handleSongEnd(song: Song, entry: SetlistEntry | undefined): void {
     if (entry) this.markPlayed(entry.entryId, true);
-    this.clearSectionLoop();
+    this.clearSectionLoop('Songende');
 
     const next = this.nextEntryAfter(entry?.entryId ?? this.currentOrPositionEntryId());
     const nextSong = next ? this.resolvedSong(next) : undefined;
@@ -1072,7 +1095,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
 
     this.cancelLoopJump();
     this.armed = null;
-    this.clearSectionLoop();
+    this.clearSectionLoop('Sprung');
     const beats = Math.max(0, target + phaseOffsetBeats);
     this.teleport(beats);
     if (beats < target) {

@@ -310,8 +310,7 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
   }
 
   /**
-   * Anders als bei Lyrics/Sections wirft ein Timeout oder eine unpassende
-   * Antwort: Die Spur wird regelmäßig gelesen, und ein verlorenes Paket darf
+   * Wirft bei Timeout oder unpassender Antwort: Die Spur wird regelmäßig gelesen, und ein verlorenes Paket darf
    * die Akkorde nicht leeren oder verschieben.
    */
   private async readChordClips(prefetchedTrackNames?: unknown[]): Promise<CuePoint[]> {
@@ -373,14 +372,16 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
     return result;
   }
 
-  /** Arrangement-Clips (Name + Start) aller Tracks, deren Name passt — nach Zeit sortiert. */
+  /**
+   * Arrangement-Clips (Name + Start) aller Tracks, deren Name passt — nach Zeit
+   * sortiert. Wirft bei Timeout: Leere Sections würden mitten im Playback einen
+   * laufenden Section-Loop verschwinden lassen (der Song gälte dann als zu Ende).
+   */
   private async readClipsOfTracks(
     matches: (trackName: string) => boolean,
     prefetchedTrackNames?: unknown[],
   ): Promise<CuePoint[]> {
-    const nameArgs =
-      prefetchedTrackNames ??
-      (await this.request(OSC_ADDR.song.getTrackNames).catch(() => [] as unknown[]));
+    const nameArgs = prefetchedTrackNames ?? (await this.request(OSC_ADDR.song.getTrackNames));
     const clips: CuePoint[] = [];
     for (let index = 0; index < nameArgs.length; index++) {
       const trackName = nameArgs[index];
@@ -396,12 +397,9 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
    * als `track_id, [wert, …]` in derselben Clip-Reihenfolge.
    */
   private async readArrangementClips(trackIndex: number): Promise<CuePoint[]> {
-    const names = await this.request(OSC_ADDR.track.getArrangementClipNames, [trackIndex]).catch(
-      () => [] as unknown[],
-    );
-    const starts = await this.request(OSC_ADDR.track.getArrangementClipStarts, [trackIndex]).catch(
-      () => [] as unknown[],
-    );
+    const names = await this.request(OSC_ADDR.track.getArrangementClipNames, [trackIndex]);
+    const starts = await this.request(OSC_ADDR.track.getArrangementClipStarts, [trackIndex]);
+    if (names.length !== starts.length) throw new Error('Clip-Spur hat sich während des Lesens geändert');
     const clips: CuePoint[] = [];
     for (let i = 1; i < names.length && i < starts.length; i++) {
       const name = names[i];
