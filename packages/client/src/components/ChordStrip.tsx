@@ -12,7 +12,7 @@
  * the active chord, items entering/leaving, or the adaptive zoom.
  *
  * During a section loop the section is tinted green and labelled „Loop"; the
- * strip stays in song order and jumps back at the end of each pass.
+ * strip stands still with the whole section visible and only the line moves.
  *
  * Renders nothing when the current song has no chord file.
  */
@@ -27,6 +27,7 @@ import {
   nashvilleNumber,
   continuesIntoNextSong,
   currentChordItemKey,
+  loopStripView,
   markLoopInStrip,
   songWithOverrides,
   stripBeatAt,
@@ -68,6 +69,9 @@ function fittedFontPx(text: string, boxWidth: number, max: number, min: number):
 /** Zoom-Änderungen darunter (0,3 %) sieht man nicht — dafür nicht neu rendern. */
 const ZOOM_STEP = 0.003;
 
+/** Dauer (ms) des Übergangs zwischen mitlaufendem und stehendem Band (Loop). */
+const LOOP_VIEW_MS = 350;
+
 export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false, nashville = false, scale = 1 }: ChordStripProps) {
   const songs = useAppStore((s) => s.songs);
   const song = useAppStore(selectPlayingSong);
@@ -82,6 +86,8 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
   const stoppedPosition = useAppStore((s) => (s.transport.isPlaying ? null : s.transport.positionBeats));
   // Position des letzten nötigen Renders; dazwischen verschiebt die Frame-Schleife nur das Band
   const [renderedPosition, setRenderedPosition] = useState(() => livePosition());
+  // Loop-Ansicht beim letzten Render: 0 = Band läuft mit, 1 = Section steht still
+  const [renderedHold, setRenderedHold] = useState(0);
   // Im Stopp mitführen, damit Play ohne Sprung an der richtigen Stelle beginnt
   if (stoppedPosition !== null && stoppedPosition !== renderedPosition) setRenderedPosition(stoppedPosition);
   const position = stoppedPosition ?? renderedPosition;
@@ -139,6 +145,18 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
     [songStrip, loopStart, loopEnd],
   );
 
+  // Nach dem Loop noch gebraucht, um weich zum mitlaufenden Band zurückzukehren
+  const [loopView, setLoopView] = useState<{ songId: string; startBeat: number; endBeat: number } | undefined>();
+  if (
+    song &&
+    loopStart !== undefined &&
+    loopEnd !== undefined &&
+    (loopView?.songId !== song.id || loopView.startBeat !== loopStart || loopView.endBeat !== loopEnd)
+  ) {
+    setLoopView({ songId: song.id, startBeat: loopStart, endBeat: loopEnd });
+  }
+  const heldLoop = loopView && loopView.songId === song?.id ? loopView : undefined;
+
   const lastBeat = useMemo(
     () => (strip?.items ?? []).reduce((end, item) => Math.max(end, item.kind === 'song' ? item.startBeat : item.endBeat), 0),
     [strip],
@@ -150,24 +168,36 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
     if (!strip) return undefined;
     // Groß (reine Akkord-Ansicht): höchstens 6 Takte, damit die großen Akkordnamen passen
     const basePixelsPerBeat = chordStripBasePixelsPerBeat(width, big ? Math.min(chordBars, 6) / scale : chordBars);
-    return (positionBeats: number, manualBeats: number, previousPixelsPerBeat?: number) => {
+    const zoomAt = (beat: number) =>
+      pixelsPerBeat ??
+      (adaptiveZoom
+        ? adaptiveChordPixelsPerBeat(strip, beat, basePixelsPerBeat, big ? { minChordPx: 190 * scale } : {})
+        : basePixelsPerBeat);
+    // Im Loop ein fester Zoom für die ganze Section, sonst würde sie sich doch bewegen
+    let loopZoom = 0;
+    if (heldLoop) for (let beat = heldLoop.startBeat; beat < heldLoop.endBeat; beat++) loopZoom = Math.max(loopZoom, zoomAt(beat));
+    return (positionBeats: number, manualBeats: number, hold: number, previousPixelsPerBeat?: number) => {
       const stripBeat = stripBeatAt({ startBeat: songStart }, positionBeats);
       // Reduced motion: move in whole beats instead of a continuous glide
       const playBeat = reducedMotion ? Math.floor(stripBeat) : stripBeat;
       // Angezeigte Stelle: Position plus Verschiebung von Hand (im Stopp)
       const scrollBeat = Math.min(lastBeat, Math.max(-4, playBeat + manualBeats));
       // Adaptiv: um den Playhead verankert, weich rein/raus (stetig in der Position)
-      const wanted =
-        pixelsPerBeat ??
-        (adaptiveZoom
-          ? adaptiveChordPixelsPerBeat(strip, scrollBeat, basePixelsPerBeat, big ? { minChordPx: 190 * scale } : {})
-          : basePixelsPerBeat);
+      let wanted = zoomAt(scrollBeat);
+      let fraction = playheadFraction;
+      if (heldLoop && hold > 0 && width > 0) {
+        const view = loopStripView(playBeat, heldLoop, { width, pixelsPerBeat: loopZoom, playheadFraction });
+        const eased = hold * hold * (3 - 2 * hold);
+        wanted += (view.pixelsPerBeat - wanted) * eased;
+        fraction += (view.playheadX / width - fraction) * eased;
+      }
       const keep =
+        hold < 1 &&
         previousPixelsPerBeat !== undefined && Math.abs(wanted / previousPixelsPerBeat - 1) < ZOOM_STEP;
       const viewport: ChordStripViewport = {
         width,
         pixelsPerBeat: keep ? previousPixelsPerBeat : wanted,
-        playheadFraction,
+        playheadFraction: fraction,
         overscan: width / 2,
       };
       const visible = width > 0 ? visibleChordStripItems(strip, scrollBeat, viewport) : [];
@@ -180,30 +210,42 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
         activeKey,
         offset: chordStripOffset(scrollBeat, viewport),
         // Echte Position: beim Blättern wandert die Linie mit aus dem Bild
-        playheadX: playheadFraction * width + (playBeat - scrollBeat) * viewport.pixelsPerBeat,
+        playheadX: fraction * width + (playBeat - scrollBeat) * viewport.pixelsPerBeat,
         /** Gleich → dasselbe Bild, nur verschoben. */
         signature: `${viewport.pixelsPerBeat}|${activeKey}|${visible[0]?.item.key}|${visible.at(-1)?.item.key}|${visible.length}`,
       };
     };
-  }, [strip, lastBeat, songStart, width, big, chordBars, scale, adaptiveZoom, pixelsPerBeat, playheadFraction, reducedMotion]);
+  }, [strip, heldLoop, lastBeat, songStart, width, big, chordBars, scale, adaptiveZoom, pixelsPerBeat, playheadFraction, reducedMotion]);
 
   const anchor = `${song?.id}:${stoppedPosition}`;
   const manualBeats = !isPlaying && manual.anchor === anchor ? manual.beats : 0;
-  const layout = layoutAt?.(position, manualBeats);
+  const layout = layoutAt?.(position, manualBeats, isPlaying ? renderedHold : 0);
   const signature = layout?.signature;
   const renderedPixelsPerBeat = layout?.viewport.pixelsPerBeat;
 
   // Frame-Schleife: verschieben, solange das Bild gleich bleibt, sonst neu rendern
   const band = useRef<HTMLDivElement | null>(null);
   const playhead = useRef<HTMLDivElement | null>(null);
+  const hold = useRef<{ value: number; time: number | null }>({ value: 0, time: null });
   useLayoutEffect(() => {
-    if (!isPlaying || !layoutAt) return undefined;
+    if (!isPlaying || !layoutAt) {
+      hold.current = { value: 0, time: null };
+      return undefined;
+    }
     let frame = 0;
     const draw = (time?: number) => {
       const beats = livePosition(time);
-      const now = layoutAt(beats, 0, renderedPixelsPerBeat);
-      if (now.signature !== signature) setRenderedPosition(beats);
-      else {
+      const at = time ?? performance.now();
+      const beat = beats - songStart;
+      const inLoop = loopStart !== undefined && loopEnd !== undefined && beat > loopStart - 0.5 && beat < loopEnd + 0.5;
+      const step = reducedMotion ? 1 : Math.max(0, at - (hold.current.time ?? at)) / LOOP_VIEW_MS;
+      const held = Math.max(0, Math.min(1, hold.current.value + (inLoop ? step : -step)));
+      hold.current = { value: held, time: at };
+      const now = layoutAt(beats, 0, held, renderedPixelsPerBeat);
+      if (now.signature !== signature) {
+        setRenderedPosition(beats);
+        setRenderedHold(held);
+      } else {
         if (band.current) band.current.style.transform = `translate3d(${-now.offset}px, 0, 0)`;
         if (playhead.current) playhead.current.style.transform = `translate3d(${now.playheadX}px, 0, 0)`;
       }
@@ -211,7 +253,7 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
     };
     draw(); // noch vor dem Zeichnen, sonst ein Bild an alter Stelle
     return () => cancelAnimationFrame(frame);
-  }, [isPlaying, layoutAt, signature, renderedPixelsPerBeat]);
+  }, [isPlaying, layoutAt, signature, renderedPixelsPerBeat, songStart, loopStart, loopEnd, reducedMotion]);
 
   // Im Stopp gilt der gerenderte Stand — auch wenn React ihn für unverändert hält,
   // weil nur die Frame-Schleife das Band bewegt hat

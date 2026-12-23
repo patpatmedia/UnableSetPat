@@ -510,6 +510,35 @@ export function chordStripOffset(stripBeat: number, viewport: ChordStripViewport
   return stripBeat * viewport.pixelsPerBeat - viewport.playheadFraction * viewport.width;
 }
 
+/** Rand (px) links und rechts der geloopten Section. */
+const LOOP_VIEW_MARGIN_PX = 12;
+/** Kleinster Zoom im Loop; noch längere Sections scrollen innerhalb ihrer Grenzen. */
+const LOOP_VIEW_MIN_PIXELS_PER_BEAT = 8;
+
+export interface LoopStripView {
+  pixelsPerBeat: number;
+  /** Position der Linie im Bild (px), sie wandert durch die stehende Section. */
+  playheadX: number;
+}
+
+/**
+ * Ansicht im Loop: Die Section steht still und ist ganz zu sehen, nur die Linie
+ * wandert. Kleiner gezoomt wird nur, wenn sie sonst nicht ins Bild passt.
+ */
+export function loopStripView(
+  stripBeat: number,
+  loop: { startBeat: number; endBeat: number },
+  view: { width: number; pixelsPerBeat: number; playheadFraction: number },
+): LoopStripView {
+  const fitting = (view.width - 2 * LOOP_VIEW_MARGIN_PX) / Math.max(EPSILON, loop.endBeat - loop.startBeat);
+  const pixelsPerBeat = Math.min(view.pixelsPerBeat, Math.max(fitting, LOOP_VIEW_MIN_PIXELS_PER_BEAT));
+  const first = loop.startBeat * pixelsPerBeat - LOOP_VIEW_MARGIN_PX;
+  const last = loop.endBeat * pixelsPerBeat + LOOP_VIEW_MARGIN_PX - view.width;
+  const following = stripBeat * pixelsPerBeat - view.playheadFraction * view.width;
+  const offset = Math.max(first, Math.min(last, following));
+  return { pixelsPerBeat, playheadX: stripBeat * pixelsPerBeat - offset };
+}
+
 export interface PlacedChordStripItem {
   item: ChordStripItem;
   /** Left edge in strip px (before the translate). */

@@ -314,13 +314,17 @@ test('Laufband im Loop: Section grün mit „Loop“, danach die echte nächste'
   // Hinter dem Intro steht weiter Verse 1, das Intro gibt es nur einmal
   await expect(strip).toContainText('Verse 1');
 
-  // Über den Rücksprung hinweg (Intro = 16 Beats, knapp 8 s) bleibt die Linie im grünen Bereich
+  // Die Section steht still und ganz im Bild, nur die Linie wandert und springt zurück
+  // (Intro = 16 Beats, knapp 8 s). Erst nach dem weichen Übergang messen.
+  await page.waitForTimeout(800);
   const seen = await page.evaluate(
     () =>
-      new Promise<{ outside: number; jumpsBack: number; loops: number }>((resolve) => {
+      new Promise<{ outside: number; hidden: number; moved: boolean; jumpsBack: number; loops: number }>((resolve) => {
         const viewport = document.querySelector('[data-testid="chord-strip-viewport"]')!;
         const line = viewport.lastElementChild!;
-        const result = { outside: 0, jumpsBack: 0, loops: 0 };
+        const result = { outside: 0, hidden: 0, moved: false, jumpsBack: 0, loops: 0 };
+        const frame = viewport.getBoundingClientRect();
+        let markLeft: number | undefined;
         let previous: number | undefined;
         const end = performance.now() + 10_000;
         const step = (now: number) => {
@@ -329,15 +333,18 @@ test('Laufband im Loop: Section grün mit „Loop“, danach die echte nächste'
           const mark = marks[0]?.getBoundingClientRect();
           const x = line.getBoundingClientRect().left;
           if (!mark || x < mark.left - 6 || x > mark.right + 6) result.outside += 1;
-          if (mark && previous !== undefined && mark.left - previous > 100) result.jumpsBack += 1;
-          previous = mark?.left;
+          if (mark && (mark.left < frame.left || mark.right > frame.right)) result.hidden += 1;
+          markLeft ??= mark?.left;
+          if (mark && Math.abs(mark.left - markLeft!) > 1) result.moved = true;
+          if (previous !== undefined && previous - x > 100) result.jumpsBack += 1;
+          previous = x;
           if (now < end) requestAnimationFrame(step);
           else resolve(result);
         };
         requestAnimationFrame(step);
       }),
   );
-  expect(seen).toEqual({ outside: 0, jumpsBack: 1, loops: 1 });
+  expect(seen).toEqual({ outside: 0, hidden: 0, moved: false, jumpsBack: 1, loops: 1 });
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/loop.png` });
 
   await setLoop(false);

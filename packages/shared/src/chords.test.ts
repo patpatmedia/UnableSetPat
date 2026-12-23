@@ -10,6 +10,7 @@ import {
   currentChordItemKey,
   isChordFileName,
   isValidChordSymbol,
+  loopStripView,
   markLoopInStrip,
   parseChordChart,
   stripBeatAt,
@@ -360,6 +361,37 @@ describe('markLoopInStrip', () => {
     const empty = buildChordStrip({ current: { song: songA } });
     expect(markLoopInStrip(empty, 8, 24)).toBe(empty);
     expect(markLoopInStrip(strip, 8, 8)).toBe(strip);
+  });
+});
+
+describe('loopStripView', () => {
+  const loop = { startBeat: 8, endBeat: 24 };
+  /** Linker und rechter Rand der Section im Bild. */
+  const edges = (beat: number, section: typeof loop, width: number, pixelsPerBeat: number) => {
+    const view = loopStripView(beat, section, { width, pixelsPerBeat, playheadFraction: 0.25 });
+    const at = (edge: number) => view.playheadX + (edge - beat) * view.pixelsPerBeat;
+    return { left: at(section.startBeat), right: at(section.endBeat), ...view };
+  };
+
+  it('Section steht still, nur die Linie wandert', () => {
+    const start = edges(8, loop, 640, 20);
+    const end = edges(24, loop, 640, 20);
+    expect(start).toMatchObject({ left: 12, right: 332, pixelsPerBeat: 20, playheadX: 12 });
+    expect(end).toMatchObject({ left: 12, right: 332, pixelsPerBeat: 20, playheadX: 332 });
+  });
+
+  it('zu breite Section wird passend verkleinert', () => {
+    const view = edges(16, loop, 344, 40);
+    expect(view.pixelsPerBeat).toBe(20);
+    expect(view.left).toBeCloseTo(12);
+    expect(view.right).toBeCloseTo(332);
+  });
+
+  it('extrem lange Section bleibt lesbar und scrollt nur in ihren Grenzen', () => {
+    const long = { startBeat: 0, endBeat: 200 };
+    expect(edges(0, long, 400, 40)).toMatchObject({ pixelsPerBeat: 8, left: 12, playheadX: 12 });
+    expect(edges(100, long, 400, 40).playheadX).toBe(100);
+    expect(edges(200, long, 400, 40).right).toBeCloseTo(388);
   });
 });
 
