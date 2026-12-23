@@ -578,7 +578,12 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     try {
       // Transport läuft an: das geparkte Ziel ist verbraucht
       const startedNow = transport.isPlaying && !this.wasPlaying;
-      if (startedNow) this.parked = null;
+      if (startedNow) {
+        this.parked = null;
+        // Start ist angekommen: ab jetzt ist ein Play kein Doppeltipp mehr, auch
+        // wenn sofort gestoppt und neu gestartet wird
+        this.lastStart = null;
+      }
       this.wasPlaying = transport.isPlaying;
       const pendingStart = this.pendingStart;
       if (pendingStart && (startedNow || Date.now() > pendingStart.until)) {

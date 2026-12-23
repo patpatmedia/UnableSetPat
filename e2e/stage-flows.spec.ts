@@ -263,6 +263,24 @@ test('Song nachträglich als Programmpunkt markieren: sieht so aus, spielt weite
   await expect(page.getByTestId('entry-as-program-0')).toHaveCount(0);
 });
 
+test('Play, Stop und sofort wieder Play: das zweite Play geht nicht verloren', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('btn-stop').click();
+  await page.getByTestId('tab-setlist').click();
+  await page.getByTestId('setlist-select').selectOption({ label: 'Alle Songs' });
+  await page.getByTestId('entry-queue-0').click();
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Neonlicht/);
+  for (let i = 0; i < 3; i++) {
+    await page.getByTestId('btn-play').click();
+    await expect(page.getByText('PLAYING')).toBeVisible();
+    await page.getByTestId('btn-stop').click();
+    await expect(page.getByText('STOPPED')).toBeVisible();
+    // Neu cuen, damit wieder derselbe Startpunkt gilt
+    await page.getByTestId('performance-entry-0').click();
+  }
+});
+
 test('Probemodus: Notizen und Section-Notiz direkt in der Performance-Ansicht bearbeiten', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('btn-stop').click();

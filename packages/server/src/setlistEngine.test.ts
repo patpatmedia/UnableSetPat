@@ -804,6 +804,20 @@ describe('SetlistEngine', () => {
       expect(bridge.actions.filter((a) => a.startsWith('jump:'))).toHaveLength(1);
     });
 
+    it('Play, Stop und sofort wieder Play am selben Song startet erneut', () => {
+      withLocators();
+      tick(90, false);
+      engine.queue('n', 'e-n');
+      bridge.actions = [];
+      bridge.startPlaying = () => void bridge.actions.push('start');
+      engine.startPlayback('play');
+      tick(48.1); // Live meldet den Start …
+      tick(48.2, false); // … und gleich darauf den Stopp
+      engine.queue('n', 'e-n');
+      engine.startPlayback('play');
+      expect(bridge.actions.filter((a) => a === 'start')).toHaveLength(2);
+    });
+
     it('Pre-Roll in eine Loop-Section hinein bleibt dort nicht hängen', () => {
       const mixed = makeSong('m', 300, 32, {
         sections: [
