@@ -96,6 +96,9 @@ class SongHandler(AbletonOSCHandler):
         #--------------------------------------------------------------------------------
         # Callbacks for Song: Track properties
         #--------------------------------------------------------------------------------
+        # UnableSet: Pfad des offenen Sets (Live 12; sonst leer)
+        self.osc_server.add_handler("/live/song/get/file_path",
+                                    lambda _: (str(getattr(self.song, "file_path", "") or ""),))
         self.osc_server.add_handler("/live/song/get/num_tracks", lambda _: (len(self.song.tracks),))
 
         def song_get_track_names(params):

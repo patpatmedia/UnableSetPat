@@ -17,6 +17,8 @@ export interface SimulatorTrack {
   volume: number;
   mute: boolean;
   solo: boolean;
+  /** Instrument-Rack mit Chain Selector. */
+  rack?: { value: number; chains: string[] };
 }
 
 export interface SimulatorLyricTrack {
@@ -39,6 +41,8 @@ export interface AbletonOscSimulatorOptions {
   /** Lives globale Quantisierung (`clip_trigger_quantization`), Default 4 = 1 Takt. */
   launchQuantization?: number;
   liveVersion?: [number, number];
+  /** Pfad des offenen Sets (`file_path`). */
+  filePath?: string;
 }
 
 const S = (value: string): OscTypedArg => ({ type: 's', value });
@@ -97,6 +101,7 @@ export class AbletonOscSimulator {
       sectionTracks: options.sectionTracks ?? [],
       launchQuantization: options.launchQuantization ?? 4,
       liveVersion: options.liveVersion ?? [12, 1],
+      filePath: options.filePath ?? '',
     };
     this.tempo = this.opts.tempo;
     this.timeSig = [...this.opts.timeSig];
@@ -196,6 +201,21 @@ export class AbletonOscSimulator {
     }
   }
 
+  /** Chain Selector in „Live" bewegen. */
+  setChainSelector(index: number, value: number): void {
+    const { rack } = this.tracks[index];
+    if (!rack) return;
+    rack.value = value;
+    for (const listener of this.listeners.get(`chain/${index}`)?.values() ?? []) {
+      this.port.send({ address: OSC_ADDR.track.getChainSelector, args: this.chainArgs(index) }, listener.address, listener.port);
+    }
+  }
+
+  private chainArgs(index: number): OscTypedArg[] {
+    const { rack } = this.tracks[index];
+    return [I(index), I(rack ? rack.value : -1), ...(rack?.chains ?? []).map(S)];
+  }
+
   private pushToListeners(prop: string, args: OscTypedArg[]): void {
     const registered = this.listeners.get(prop);
     if (!registered) return;
@@ -242,6 +262,24 @@ export class AbletonOscSimulator {
         reply(OSC_ADDR.track.getVolume, [I(index), F(this.tracks[index].volume)]);
         break;
       }
+      case OSC_ADDR.track.startListenChainSelector:
+      case OSC_ADDR.track.stopListenChainSelector: {
+        const index = arg(0);
+        if (typeof index !== 'number' || !this.tracks[index]) break;
+        const registered = this.listeners.get(`chain/${index}`) ?? new Map<string, Listener>();
+        this.listeners.set(`chain/${index}`, registered);
+        const key = `${info.address}:${info.port}`;
+        if (msg.address === OSC_ADDR.track.stopListenChainSelector) {
+          registered.delete(key);
+          break;
+        }
+        registered.set(key, { address: info.address, port: info.port });
+        reply(OSC_ADDR.track.getChainSelector, this.chainArgs(index));
+        break;
+      }
+      case OSC_ADDR.song.getFilePath:
+        reply(msg.address, [S(this.opts.filePath)]);
+        break;
       case OSC_ADDR.test:
         reply(OSC_ADDR.test, [S('ok')]);
         break;

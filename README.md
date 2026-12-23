@@ -36,6 +36,11 @@ Setlist — **ohne die Live-Session anzufassen** und **ohne Internetverbindung**
   Song-Teile (`04.2_…`) ohne eigenes Sheet erben das ihres Blocks (`04.1_…`),
   nächster Song wird vorgeladen; Blättern per Wischen oder Pedal (Bild ↑/↓,
   Pfeil ↑/↓), Vorschau anderer Sheets, Vollbild, Hell/Dunkel
+- **Gewählte Chain im Instrument-Rack**: Hat eine der ersten 8 Spuren ein
+  Instrument-Rack mit mehreren Chains, steht unter der Spur der Name der
+  gerade per Chain Selector gewählten. Live meldet nur Änderungen (kein
+  Polling); die Bereiche der Chains liest der Host aus dem gespeicherten Set.
+  Braucht Live 12 auf demselben Rechner, sonst steht dort nur der Zahlenwert
 - **Akkord-Laufband**: Akkorde pro Section als horizontales Band, das
   synchron zur Wiedergabe unter einem festen Playhead durchläuft (nächste
   Section schon sichtbar; folgt der nächste Song ohne Stopp, erscheint sein

@@ -21,6 +21,8 @@ export const OSC_ADDR = {
     getIsPlaying: '/live/song/get/is_playing',
     getCurrentSongTime: '/live/song/get/current_song_time',
     setCurrentSongTime: '/live/song/set/current_song_time',
+    /** UnableSet-Erweiterung: Pfad des offenen Sets (leer = nie gespeichert oder Live < 12). */
+    getFilePath: '/live/song/get/file_path',
     getSongLength: '/live/song/get/song_length',
     getCuePoints: '/live/song/get/cue_points',
     getSignatureNumerator: '/live/song/get/signature_numerator',
@@ -55,6 +57,10 @@ export const OSC_ADDR = {
     setMute: '/live/track/set/mute',
     getSolo: '/live/track/get/solo',
     setSolo: '/live/track/set/solo',
+    /** UnableSet-Erweiterung: `track_id, wert, [chain-name, …]`, Wert −1 = kein Rack. */
+    getChainSelector: '/live/track/get/chain_selector',
+    startListenChainSelector: '/live/track/start_listen/chain_selector',
+    stopListenChainSelector: '/live/track/stop_listen/chain_selector',
   },
 } as const;
 

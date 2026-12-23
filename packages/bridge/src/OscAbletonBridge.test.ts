@@ -351,6 +351,22 @@ describe('OscAbletonBridge (Integration, UDP localhost)', () => {
     expect(simulator.tracks[0].solo).toBe(true);
   });
 
+  it('meldet den Chain Selector eines Instrument-Racks und den Set-Pfad ohne Polling', async () => {
+    const { bridge, simulator } = await setup();
+    simulator.tracks[1].rack = { value: 0, chains: ['Pad', 'Strings'] };
+    const seen: [number, number, string[]][] = [];
+    const files: string[] = [];
+    bridge.on('trackChains', (...args) => seen.push(args));
+    bridge.on('songFile', (path) => files.push(path));
+    await bridge.connect();
+    await waitForConnected(bridge);
+    await bridge.refreshTracks();
+    await expect.poll(() => seen).toEqual([[0, -1, []], [1, 0, ['Pad', 'Strings']]]);
+    await expect.poll(() => files).toEqual(['']);
+    simulator.setChainSelector(1, 1);
+    await expect.poll(() => seen.at(-1)).toEqual([1, 1, ['Pad', 'Strings']]);
+  });
+
   it('meldet Fader-Bewegungen aus Live ohne Polling', async () => {
     const { bridge, simulator } = await setup();
     await bridge.connect();

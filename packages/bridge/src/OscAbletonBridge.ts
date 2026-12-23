@@ -131,7 +131,7 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
   private refreshTracksInFlight: Promise<TrackInfo[]> | null = null;
   private positionPinBeats: number | null = null;
   private positionPinSetAt = 0;
-  /** Anzahl der Spuren (von vorn), deren Fader Live gerade meldet. */
+  /** Anzahl der Spuren (von vorn), deren Fader und Chain Selector Live gerade meldet. */
   private volumeListeners = 0;
   private readonly pending = new Map<string, PendingRequest[]>();
 
@@ -217,7 +217,10 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
       for (const prop of OSC_LISTEN_PROPS) {
         this.send(oscStopListen(prop));
       }
-      for (let i = 0; i < this.volumeListeners; i++) this.send(OSC_ADDR.track.stopListenVolume, [i]);
+      for (let i = 0; i < this.volumeListeners; i++) {
+        this.send(OSC_ADDR.track.stopListenVolume, [i]);
+        this.send(OSC_ADDR.track.stopListenChainSelector, [i]);
+      }
     }
     const pendingQueues = [...this.pending.values()];
     this.pending.clear();
@@ -453,7 +456,14 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
     // sofort den aktuellen Stand. Erneutes Anmelden ersetzt den alten Listener.
     this.volumeListeners = Math.min(numTracks, LABELED_TRACK_COUNT);
     for (let i = 0; i < this.volumeListeners; i++) this.send(OSC_ADDR.track.startListenVolume, [i]);
+    this.refreshTrackChains();
     return tracks;
+  }
+
+  /** Wie bei den Fadern: einmal anmelden, danach meldet Live nur noch Änderungen. */
+  refreshTrackChains(): void {
+    for (let i = 0; i < this.volumeListeners; i++) this.send(OSC_ADDR.track.startListenChainSelector, [i]);
+    this.send(OSC_ADDR.song.getFilePath);
   }
 
   setTrackVolume(trackIndex: number, volume: number): void {
@@ -721,6 +731,14 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
         if (typeof first === 'number' && typeof values[1] === 'number') {
           this.emit('trackVolume', first, values[1]);
         }
+        break;
+      case OSC_ADDR.track.getChainSelector:
+        if (typeof first === 'number' && typeof values[1] === 'number') {
+          this.emit('trackChains', first, values[1], values.slice(2).map(String));
+        }
+        break;
+      case OSC_ADDR.song.getFilePath:
+        if (typeof first === 'string') this.emit('songFile', first);
         break;
       default:
         break;

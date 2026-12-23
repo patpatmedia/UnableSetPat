@@ -56,6 +56,13 @@ export interface AbletonBridgeEvents {
   tracks: [TrackInfo[]];
   /** Fader-Stand einer Spur (Track-Index, 0–1), z. B. weil er in Live bewegt wurde. */
   trackVolume: [number, number];
+  /**
+   * Chain Selector des Instrument-Racks einer Spur: Track-Index, Wert, Namen
+   * aller Chains. Wert −1 = kein Rack mit mehreren Chains.
+   */
+  trackChains: [number, number, string[]];
+  /** Pfad des in Live offenen Sets (leer = unbekannt). */
+  songFile: [string];
   /** Status gespiegelter Backup-Rigs (nur MirrorBridge, M6). */
   mirrors: [MirrorTargetStatus[]];
   /** Nicht-fataler Fehler (nur Logging — die Show läuft weiter). */
@@ -120,6 +127,8 @@ export interface AbletonBridge extends EventEmitter<AbletonBridgeEvents> {
 
   /** Mixer: Tracks neu aus Live lesen; emittiert zusätzlich `tracks`. */
   refreshTracks(): Promise<TrackInfo[]>;
+  /** Chain Selectors der ersten Spuren und Set-Pfad neu melden lassen (`trackChains`, `songFile`). */
+  refreshTrackChains(): void;
   setTrackVolume(trackIndex: number, volume: number): void;
   setTrackMute(trackIndex: number, mute: boolean): void;
   setTrackSolo(trackIndex: number, solo: boolean): void;

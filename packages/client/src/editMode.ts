@@ -98,6 +98,7 @@ export function classifyMessage(message: ClientMessage, currentSetlists: readonl
     case 'midiLearnStart':
     case 'midiLearnCancel':
     case 'midiMappingDelete':
+    case 'refreshChains':
     case 'refreshLyrics':
     case 'refreshSheets':
     case 'sharedSet':

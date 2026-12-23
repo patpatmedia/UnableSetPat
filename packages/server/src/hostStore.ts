@@ -23,6 +23,7 @@ import {
   type Setlist,
   type SheetFile,
   type Song,
+  type TrackChain,
   type TrackInfo,
   type TransportState,
 } from '@unableset/shared';
@@ -181,6 +182,12 @@ export class HostStore extends EventEmitter<HostStoreEvents> {
     const changed = new Map(volumes.map(({ index, volume }) => [index, volume]));
     this.tracks = this.tracks.map((track) => ({ ...track, volume: changed.get(track.index) ?? track.volume }));
     this.emit('broadcast', { type: 'trackVolumes', volumes });
+  }
+
+  /** Gewählte Chain einer Spur; `undefined` = kein Rack. */
+  setTrackChain(index: number, chain: TrackChain | undefined): void {
+    this.tracks = this.tracks.map((track) => (track.index === index ? { ...track, chain } : track));
+    this.emit('broadcast', { type: 'trackChain', index, chain: chain ?? null });
   }
 
   setClockRules(rules: ClockRule[]): void {

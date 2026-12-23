@@ -191,6 +191,13 @@ export const useAppStore = create<AppState>((set, get) => ({
         });
         break;
       }
+      case 'trackChain':
+        set({
+          tracks: get().tracks.map((track): TrackInfo =>
+            track.index === message.index ? { ...track, chain: message.chain ?? undefined } : track,
+          ),
+        });
+        break;
       case 'clockRules':
         set({ clockRules: message.rules });
         break;

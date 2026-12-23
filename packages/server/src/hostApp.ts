@@ -27,6 +27,7 @@ import {
   type Song,
   type TrackInfo,
 } from '@unableset/shared';
+import { SavedSet, activeChain, type LiveRack } from './rackChains.js';
 import { buildSongsFromCuePoints, type AbletonBridge } from '@unableset/bridge';
 import { HostStore } from './hostStore.js';
 import { SetlistEngine } from './setlistEngine.js';
@@ -298,17 +299,39 @@ export function createHostApp(options: HostAppOptions): HostApp {
       movedVolumes.clear();
     }, 100);
   });
+  // --- Gewählte Chain im Instrument-Rack (Label unter der Spur) ----------------
+  const racks = new Map<number, LiveRack>();
+  const withChain = (track: TrackInfo): TrackInfo => {
+    const rack = racks.get(track.index);
+    const chain = rack && activeChain(rack, track.index, track.name, savedSet.tracks);
+    if (chain?.value === track.chain?.value && chain?.name === track.chain?.name) return track;
+    return { ...track, chain };
+  };
+  const updateChains = () => {
+    lastTracks = lastTracks.map((track) => {
+      const updated = withChain(track);
+      if (updated !== track) store.setTrackChain(track.index, updated.chain);
+      return updated;
+    });
+  };
+  const savedSet = new SavedSet(updateChains, log);
+  bridge.on('songFile', (path) => void savedSet.load(path));
+  bridge.on('trackChains', (index, value, names) => {
+    if (value < 0) racks.delete(index);
+    else racks.set(index, { value, names });
+    updateChains();
+  });
   bridge.on('tracks', (tracks) => {
     movedVolumes.clear();
-    lastTracks = tracks;
-    store.setTracks(tracks);
+    lastTracks = tracks.map(withChain);
+    store.setTracks(lastTracks);
     updateGuides();
   });
   // Umbenannte Spuren übernehmen. Bei anderer Spuranzahl passen die Indizes
   // nicht mehr zu Volume/Mute — dann hilft nur das volle Neuladen im Mixer.
   bridge.on('trackNames', (names) => {
     if (names.length !== lastTracks.length || names.every((name, i) => name === lastTracks[i].name)) return;
-    lastTracks = lastTracks.map((track, i) => ({ ...track, name: names[i] }));
+    lastTracks = lastTracks.map((track, i) => withChain({ ...track, name: names[i] }));
     store.setTracks(lastTracks);
     updateGuides();
   });
@@ -576,6 +599,9 @@ export function createHostApp(options: HostAppOptions): HostApp {
         bridge.refreshLyricLines().catch(() => undefined);
         bridge.refreshSectionClips().catch(() => undefined);
         bridge.refreshChordClips().catch(() => undefined);
+        break;
+      case 'refreshChains':
+        bridge.refreshTrackChains();
         break;
       case 'refreshLyrics':
         bridge.refreshLyricLines().catch((error: Error) => {

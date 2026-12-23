@@ -2,14 +2,15 @@
  * Die ersten 8 Spuren aus Ableton als Leiste (Performance-Ansicht, unter Play/Stop):
  * oben die Nummer vom Anfang des Spurnamens, darunter der Name. Der Kasten füllt
  * sich hellblau bis zum Fader-Stand in Live: ganz zu (−∞ dB) bleibt er dunkel,
- * bei 0 dB ist er voll, darüber wird er rot.
+ * bei 0 dB ist er voll, darüber wird er rot. Hat die Spur ein Instrument-Rack mit
+ * mehreren Chains, steht darunter die gewählte.
  * Nur Anzeige.
  */
 
 import { memo } from 'react';
 import { LABELED_TRACK_COUNT, type TrackInfo } from '@unableset/shared';
 import { useAppStore } from '../store.js';
-import { splitTrackLabel } from '../trackLabel.js';
+import { chainLabel, splitTrackLabel } from '../trackLabel.js';
 
 /** Fader-Wert, der in Live 0 dB entspricht (1.0 = +6 dB). */
 const UNITY_GAIN = 0.85;
@@ -54,6 +55,15 @@ const TrackLabel = memo(function TrackLabel({ track }: { track: TrackInfo }) {
         {number || '\u00a0'}
       </p>
       <p className="relative mt-1 line-clamp-2 break-words text-[9px] font-semibold leading-tight sm:text-sm">{name}</p>
+      {track.chain ? (
+        <p
+          data-testid="track-chain"
+          title={chainLabel(track.chain)}
+          className="relative mt-1 line-clamp-2 break-words rounded bg-stage-bg/70 px-0.5 py-0.5 text-[9px] font-bold leading-tight text-stage-accent sm:text-xs"
+        >
+          {chainLabel(track.chain)}
+        </p>
+      ) : null}
     </li>
   );
 });

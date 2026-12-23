@@ -22,6 +22,7 @@ import type {
   Setlist,
   Song,
   SongId,
+  TrackChain,
   TrackInfo,
   TransportState,
   ViewRole,
@@ -78,6 +79,8 @@ export type ClientMessage =
   | { type: 'midiMappingDelete'; index: number }
   // --- Lyrics aus MIDI-Clips (M4) ---
   | { type: 'refreshLyrics' }
+  /** Chain-Namen und -Bereiche der Instrument-Racks neu laden. */
+  | { type: 'refreshChains' }
   // --- BandHelper-/CSV-Import (M8) ---
   | {
       type: 'setlistImportCsv';
@@ -107,6 +110,8 @@ export type ServerMessage =
   | { type: 'tracks'; tracks: TrackInfo[] }
   /** Nur bewegte Fader — die volle Track-Liste wäre bei großen Sets zu schwer. */
   | { type: 'trackVolumes'; volumes: { index: number; volume: number }[] }
+  /** Gewählte Chain im Instrument-Rack (`null` = kein Rack mehr auf der Spur). */
+  | { type: 'trackChain'; index: number; chain: TrackChain | null }
   | { type: 'clockRules'; rules: ClockRule[] }
   | { type: 'bridge'; bridge: BridgeStatus }
   | { type: 'mirrors'; mirrors: MirrorTargetStatus[] }
@@ -155,6 +160,7 @@ const CLIENT_MESSAGE_TYPES = new Set([
   'midiLearnCancel',
   'midiMappingDelete',
   'refreshLyrics',
+  'refreshChains',
   'setlistImportCsv',
   'projectOpen',
   'refreshSheets',
@@ -170,6 +176,7 @@ const SERVER_MESSAGE_TYPES = new Set([
   'engine',
   'tracks',
   'trackVolumes',
+  'trackChain',
   'clockRules',
   'bridge',
   'mirrors',

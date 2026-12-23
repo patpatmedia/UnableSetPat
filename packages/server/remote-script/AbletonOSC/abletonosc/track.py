@@ -90,6 +90,11 @@ class TrackHandler(AbletonOSCHandler):
             self.osc_server.add_handler("/live/track/stop_listen/%s" % prop,
                                         create_track_callback(self._stop_mixer_listen, prop, include_track_id=True))
 
+        self.osc_server.add_handler("/live/track/start_listen/chain_selector",
+                                    create_track_callback(self._start_chain_listen, include_track_id=True))
+        self.osc_server.add_handler("/live/track/stop_listen/chain_selector",
+                                    create_track_callback(self._stop_mixer_listen, "chain_selector", include_track_id=True))
+
         # Still need to fix these
         # Might want to find a better approach that unifies volume and sends
         def track_get_send(track, params: Tuple[Any] = ()):
@@ -293,6 +298,37 @@ class TrackHandler(AbletonOSCHandler):
         # Immediately send the current value
         #--------------------------------------------------------------------------------
         property_changed_callback()
+
+    # UnableSet: Chain Selector des ersten Instrument-Racks mit mehreren Chains.
+    # Antwort: track_id, Wert, [Chain-Name, ...]; Wert -1 = kein solches Rack.
+    # Gesendet wird nur, wenn sich der ganzzahlige Wert aendert.
+    def _start_chain_listen(self, track, params: Tuple[Any]) -> None:
+        listener_key = ("chain_selector", tuple(params))
+        if listener_key in self.mixer_listeners:
+            self._remove_mixer_listener(listener_key)
+
+        osc_address = "/live/track/get/chain_selector"
+        rack = next((device for device in track.devices
+                     if device.class_name == "InstrumentGroupDevice" and len(device.chains) > 1), None)
+        selector = None
+        if rack is not None:
+            selector = getattr(rack, "chain_selector", None) or next(
+                (parameter for parameter in rack.parameters if parameter.original_name == "Chain Selector"), None)
+        if selector is None:
+            self.osc_server.send(osc_address, (*params, -1))
+            return
+
+        last_value = [None]
+        def selector_changed_callback():
+            value = int(round(selector.value))
+            if value == last_value[0]:
+                return
+            last_value[0] = value
+            self.osc_server.send(osc_address, (*params, value, *(str(chain.name) for chain in rack.chains)))
+
+        selector.add_value_listener(selector_changed_callback)
+        self.mixer_listeners[listener_key] = (selector, selector_changed_callback)
+        selector_changed_callback()
 
     def _stop_mixer_listen(self, target, prop, params: Optional[Tuple[Any]] = ()) -> None:
         listener_key = (prop, tuple(params))

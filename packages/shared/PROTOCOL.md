@@ -48,6 +48,7 @@ Snapshot.
 | `mixerSet` | `trackIndex`, `field`, `value` | `volume` (0..1) / `mute` / `solo` |
 | `clockRulesUpdate` | `rules: ClockRule[]` | Uhrzeit-Aktionen ersetzen |
 | `refreshLyrics` | – | Lyric-Zeilen aus MIDI-Clips (Lyrics-Tracks) neu lesen |
+| `refreshChains` | – | Chain-Namen und -Bereiche der Instrument-Racks (erste 8 Spuren) neu laden |
 | `midiLearnStart` | `action` | Learn-Modus starten (nächstes MIDI-Event wird gemappt) |
 | `midiLearnCancel` | – | Learn-Modus abbrechen |
 | `midiMappingDelete` | `index` | MIDI-Mapping entfernen |

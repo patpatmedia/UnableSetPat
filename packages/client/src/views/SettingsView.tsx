@@ -19,6 +19,7 @@ import { Button, Card, Toggle } from '../components/ui.js';
 import { TABS } from '../tabs.js';
 import { CHORD_BARS_MAX, CHORD_BARS_MIN } from '../prefs.js';
 import { NamingHelpDialog } from '../components/NamingHelp.js';
+import { chainLabel } from '../trackLabel.js';
 
 const JUMP_MODE_LABELS: Record<JumpMode, string> = {
   quantized: 'Quantisiert (nächste Taktgrenze)',
@@ -169,6 +170,7 @@ export function SettingsView() {
           checked={trackLabels}
           onChange={setTrackLabels}
         />
+        <RackChains />
         <Toggle
           label="Akkord-Laufband in der Performance-Ansicht (nur für Songs mit Akkord-Datei im Ordner sheets/chords)"
           testId="chord-strip-toggle"
@@ -618,6 +620,43 @@ function ClockRulesEditor({ rules, locked }: { rules: ClockRule[]; locked: boole
         >
           + Regel hinzufügen
         </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Chain-Namen der Instrument-Racks laden, mit Kontrolle, was gerade gewählt ist. */
+function RackChains() {
+  const tracks = useAppStore((s) => s.tracks);
+  const connected = useAppStore((s) => s.bridge?.connected ?? false);
+  const racks = tracks.flatMap((track) => (track.chain ? [{ ...track, chain: track.chain }] : []));
+  const unnamed = racks.some(({ chain }) => chain.name === undefined);
+  return (
+    <div className="flex flex-col items-start gap-2" data-testid="rack-chains">
+      <Button
+        label="Chain-Namen laden"
+        size="sm"
+        testId="refresh-chains"
+        disabled={!connected}
+        onClick={() => send({ type: 'refreshChains' })}
+      />
+      <p className="text-xs text-stage-muted">
+        Zeigt unter der Spur, welche Chain im Instrument-Rack gewählt ist. Nach Änderungen an Chains oder ihren
+        Bereichen: Set in Live speichern, dann hier laden.
+      </p>
+      {racks.length > 0 ? (
+        <ul className="text-sm">
+          {racks.map(({ index, name, chain }) => (
+            <li key={index}>
+              {name}: <strong>{chainLabel(chain)}</strong>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {unnamed ? (
+        <p className="text-xs text-stage-warn">
+          Namen fehlen: Set speichern und neu laden. Geht nur mit Live 12 auf dem Rechner, auf dem UnableSet läuft.
+        </p>
       ) : null}
     </div>
   );

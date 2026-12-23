@@ -286,6 +286,16 @@ export interface TrackInfo {
   volume: number;
   mute: boolean;
   solo: boolean;
+  /** Instrument-Rack mit mehreren Chains: die gerade gewählte. */
+  chain?: TrackChain | undefined;
+}
+
+/** Stand des Chain Selectors im Instrument-Rack einer Spur. */
+export interface TrackChain {
+  /** Wert des Chain Selectors (0–127). */
+  value: number;
+  /** Name der gewählten Chain, leer = keine; fehlt, wenn die Bereiche unbekannt sind. */
+  name?: string;
 }
 
 /** Geplanter Sprung (Queue) — Song und optional Section. */

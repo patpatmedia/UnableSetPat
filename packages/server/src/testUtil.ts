@@ -125,6 +125,10 @@ export class FakeBridge extends EventEmitter<AbletonBridgeEvents> implements Abl
     return this.tracks;
   }
 
+  refreshTrackChains(): void {
+    this.actions.push('refreshTrackChains');
+  }
+
   setTrackVolume(trackIndex: number, volume: number): void {
     this.actions.push(`vol:${trackIndex}:${volume}`);
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitTrackLabel } from './trackLabel.js';
+import { chainLabel, splitTrackLabel } from './trackLabel.js';
 
 describe('splitTrackLabel', () => {
   it('trennt die Nummer am Anfang samt Trennzeichen ab', () => {
@@ -10,5 +10,13 @@ describe('splitTrackLabel', () => {
 
   it('lässt Namen ohne Nummer ganz', () => {
     expect(splitTrackLabel('live PADS')).toEqual({ number: '', name: 'live PADS' });
+  });
+});
+
+describe('chainLabel', () => {
+  it('zeigt den Chain-Namen, ohne bekannte Bereiche den Wert, ohne Chain einen Strich', () => {
+    expect(chainLabel({ value: 2, name: 'Warm Pad' })).toBe('Warm Pad');
+    expect(chainLabel({ value: 2 })).toBe('Chain-Wert 2');
+    expect(chainLabel({ value: 9, name: '' })).toBe('–');
   });
 });
