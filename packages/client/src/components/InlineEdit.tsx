@@ -126,13 +126,14 @@ export function InlineEdit({
     );
   }
 
+  // Außenabstand kommt hier von `className` — der des Inhalts käme sonst doppelt dazu
   return (
     <button
       type="button"
       data-testid={testId}
       onClick={open}
       title="Klicken zum Bearbeiten (Probemodus)"
-      className={`group block w-full rounded-lg border border-dashed border-transparent text-left hover:border-stage-accent/60 ${className}`}
+      className={`group block w-full rounded-lg border border-dashed border-transparent text-left hover:border-stage-accent/60 [&>*]:mt-0 ${className}`}
     >
       {children}
     </button>
