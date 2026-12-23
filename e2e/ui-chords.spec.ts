@@ -375,32 +375,19 @@ test('Stiller WLAN-Abriss: Gerät verbindet sich von selbst neu', async ({ page 
   expect(connections).toBe(2);
 });
 
-test('Laufband „Strom sparen“: zeichnet beim Abspielen deutlich seltener', async ({ page }) => {
-  await page.goto('/');
-  const framesPerSecond = async () => {
-    await page.getByTestId('tab-performance').click();
-    await expect(page.getByTestId('chord-strip')).toBeVisible();
-    await page.getByTestId('btn-play').click();
-    await page.waitForTimeout(500);
-    const count = await page.evaluate(
-      () =>
-        new Promise<number>((resolve) => {
-          let changes = 0;
-          const band = document.querySelector('[data-testid="chord-strip-viewport"]')!.firstElementChild!;
-          new MutationObserver((records) => (changes += records.length)).observe(band, { attributeFilter: ['style'] });
-          setTimeout(() => resolve(changes / 2), 2000);
-        }),
-    );
-    await page.getByTestId('btn-stop').click();
-    return count;
-  };
-  expect(await framesPerSecond()).toBeLessThan(70);
-  await page.getByTestId('tab-settings').click();
-  await page.getByTestId('chord-strip-eco-toggle').check();
-  const eco = await framesPerSecond();
-  expect(eco).toBeGreaterThan(10); // läuft weiter
-  expect(eco).toBeLessThan(40);
-  await page.reload(); // bleibt pro Gerät gespeichert
-  await page.getByTestId('tab-settings').click();
-  await expect(page.getByTestId('chord-strip-eco-toggle')).toBeChecked();
+test('Laufband: zeichnet beim Abspielen nur mit ~30 Bildern pro Sekunde', async ({ page }) => {
+  await expect(page.getByTestId('chord-strip')).toBeVisible();
+  await page.getByTestId('btn-play').click();
+  await page.waitForTimeout(500);
+  const perSecond = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let changes = 0;
+        const band = document.querySelector('[data-testid="chord-strip-viewport"]')!.firstElementChild!;
+        new MutationObserver((records) => (changes += records.length)).observe(band, { attributeFilter: ['style'] });
+        setTimeout(() => resolve(changes / 2), 2000);
+      }),
+  );
+  expect(perSecond).toBeGreaterThan(10); // läuft
+  expect(perSecond).toBeLessThan(40);
 });

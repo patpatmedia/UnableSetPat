@@ -61,7 +61,6 @@ interface AppState {
   trackLabels: boolean;
   chordBars: number;
   chordAdaptiveZoom: boolean;
-  chordStripEco: boolean;
   chordNashvilleBadge: boolean;
   chordsOnlyNashville: boolean;
   chordsOnlyScale: number;
@@ -90,7 +89,6 @@ interface AppState {
   setTrackLabels(enabled: boolean): void;
   setChordBars(bars: number): void;
   setChordAdaptiveZoom(enabled: boolean): void;
-  setChordStripEco(enabled: boolean): void;
   setChordNashvilleBadge(enabled: boolean): void;
   setChordsOnlyNashville(enabled: boolean): void;
   setChordsOnlyScale(scale: number): void;
@@ -131,7 +129,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   trackLabels: prefs.trackLabels,
   chordBars: prefs.chordBars,
   chordAdaptiveZoom: prefs.chordAdaptiveZoom,
-  chordStripEco: prefs.chordStripEco,
   chordNashvilleBadge: prefs.chordNashvilleBadge,
   chordsOnlyNashville: prefs.chordsOnlyNashville,
   chordsOnlyScale: prefs.chordsOnlyScale,
@@ -269,10 +266,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   setChordAdaptiveZoom: (chordAdaptiveZoom) => {
     set({ chordAdaptiveZoom });
-    persistPrefs();
-  },
-  setChordStripEco: (chordStripEco) => {
-    set({ chordStripEco });
     persistPrefs();
   },
   setChordNashvilleBadge: (chordNashvilleBadge) => {
@@ -424,7 +417,6 @@ function persistPrefs(): void {
     trackLabels,
     chordBars,
     chordAdaptiveZoom,
-    chordStripEco,
     chordNashvilleBadge,
     chordsOnlyNashville,
     chordsOnlyScale,
@@ -440,7 +432,6 @@ function persistPrefs(): void {
     trackLabels,
     chordBars,
     chordAdaptiveZoom,
-    chordStripEco,
     chordNashvilleBadge,
     chordsOnlyNashville,
     chordsOnlyScale,

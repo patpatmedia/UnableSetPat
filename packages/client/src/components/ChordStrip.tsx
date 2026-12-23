@@ -72,10 +72,8 @@ const ZOOM_STEP = 0.003;
 /** Dauer (ms) des Übergangs zwischen mitlaufendem und stehendem Band (Loop). */
 const LOOP_VIEW_MS = 350;
 
-/** Höchstens ~60 Bilder/s: 120-Hz-Displays (ProMotion) würden sonst doppelt so viel zeichnen. */
-const MIN_FRAME_MS = 12;
-/** „Strom sparen“: ~30 Bilder/s. */
-const MIN_FRAME_ECO_MS = 28;
+/** ~30 Bilder/s: reicht für das langsame Band, und die Last hängt direkt an der Bildrate. */
+const MIN_FRAME_MS = 28;
 
 /** Auf ganze Geräte-Pixel: gleiche Stelle → gar kein neues Bild. */
 function snapToDevicePixel(px: number): number {
@@ -96,7 +94,6 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
   const engine = useAppStore((s) => s.engine);
   const chordBars = useAppStore((s) => s.chordBars);
   const adaptiveZoom = useAppStore((s) => s.chordAdaptiveZoom);
-  const minFrameMs = useAppStore((s) => s.chordStripEco) ? MIN_FRAME_ECO_MS : MIN_FRAME_MS;
   const nashvilleBadge = useAppStore((s) => s.chordNashvilleBadge) && !nashville;
   const reducedMotion = usePrefersReducedMotion();
   const isPlaying = useAppStore((s) => s.transport.isPlaying);
@@ -252,7 +249,7 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
     let drawnAt = -Infinity;
     const draw = (time?: number) => {
       if (time !== undefined) {
-        if (time - drawnAt < minFrameMs) {
+        if (time - drawnAt < MIN_FRAME_MS) {
           frame = requestAnimationFrame(draw);
           return;
         }
@@ -277,7 +274,7 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
     };
     draw(); // noch vor dem Zeichnen, sonst ein Bild an alter Stelle
     return () => cancelAnimationFrame(frame);
-  }, [isPlaying, layoutAt, signature, renderedPixelsPerBeat, songStart, loopStart, loopEnd, reducedMotion, minFrameMs]);
+  }, [isPlaying, layoutAt, signature, renderedPixelsPerBeat, songStart, loopStart, loopEnd, reducedMotion]);
 
   // Im Stopp gilt der gerenderte Stand — auch wenn React ihn für unverändert hält,
   // weil nur die Frame-Schleife das Band bewegt hat
