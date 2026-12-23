@@ -233,6 +233,8 @@ export interface Setlist {
      * in Beats. Damit wandern Section-Notizen mit, wenn eine Section umbenannt wird.
      */
     sections?: Record<string, [name: string, offsetBeats: number][]>;
+    /** Setlist ist neuer als die CSV (Zurückschreiben steht aus oder schlug fehl). */
+    unsaved?: true;
   };
 }
 

@@ -202,6 +202,99 @@ describe('Ablauf-CSV automatisch übernehmen', () => {
       expect(change.setlist.entries[0]).toBe(first.setlists[1].entries[0]);
     });
 
+    /** Setlist, wie sie nach einem früheren Abgleich aussieht; CSV-Inhalt spielt bei gleichem Hash keine Rolle. */
+    const synced = (before: Song[], entries: Setlist['entries']) => {
+      const dataDir = tempDir();
+      writeFileSync(join(dataDir, 'ablauf.csv'), CSV);
+      const files = findAblaufCsvFiles([dataDir]);
+      const base = syncAblaufSetlists(files, before, [defaultSetlist], 'default').setlists[1];
+      return (after: Song[], ready = true) =>
+        syncAblaufSetlists(files, after, [{ ...base, entries }], base.id, ready);
+    };
+    const ids = (result: ReturnType<typeof syncAblaufSetlists>) => result.setlists[0].entries.map((entry) => entry.songId);
+
+    it('neuer Song an der Stelle eines verschobenen: neu, nicht umbenannt', () => {
+      const sync = synced([song('a@0', 'A', 0), song('b@64', 'B', 64)], [
+        { entryId: '1', songId: 'a@0' }, { entryId: '2', songId: 'b@64', overrides: { musicalKey: 'G' } },
+      ]);
+      const result = sync([song('a@0', 'A', 0), song('neu@64', 'Neu', 64), song('b@96', 'B', 96)]);
+      expect(ids(result)).toEqual(['a@0', 'neu@64', 'b@96']);
+      expect(result.changed[0]).toMatchObject({ added: ['Neu'], renamed: [] });
+      expect(result.setlists[0].entries[2].overrides).toEqual({ musicalKey: 'G' });
+    });
+
+    it('getauschte Songs behalten ihre eigenen Section-Notizen', () => {
+      const a = (beat: number) => withSections(song(`a@${beat}`, 'A', beat), ['Intro', 0], ['Verse', 8]);
+      const b = (beat: number) => withSections(song(`b@${beat}`, 'B', beat), ['Verse', 0], ['Chorus', 8]);
+      const sync = synced([a(0), b(64)], [
+        { entryId: '1', songId: 'a@0' }, { entryId: '2', songId: 'b@64', sectionNotes: { 'Verse#1': 'leise' } },
+      ]);
+      const result = sync([b(0), a(64)]);
+      expect(ids(result)).toEqual(['a@64', 'b@0']);
+      expect(result.setlists[0].entries[1].sectionNotes).toEqual({ 'Verse#1': 'leise' });
+    });
+
+    it('gleichnamige Songs und Songs als Programmpunkt: nur der umbenannte ändert sich', () => {
+      const sync = synced([song('tag@0', 'Tag', 0), song('tag@64', 'Tag', 64)], [
+        { entryId: '1', songId: 'tag@0', overrides: { musicalKey: 'G' } },
+        { entryId: '2', songId: 'tag@64', overrides: { musicalKey: 'A' }, asProgram: true },
+      ]);
+      const [first, second] = sync([song('tag@0', 'Tag', 0), song('ende@64', 'Ende', 64)]).setlists[0].entries;
+      expect(first).toMatchObject({ songId: 'tag@0', overrides: { musicalKey: 'G' } });
+      expect(second).toMatchObject({ songId: 'ende@64', overrides: { musicalKey: 'A' }, asProgram: true });
+    });
+
+    it('CSV-Titel weicht vom Live-Titel ab: Umbenennen klappt trotzdem', () => {
+      const dataDir = tempDir();
+      writeFileSync(join(dataDir, 'ablauf.csv'), '"Titel";"Tonart"\n"01_Intro";""\n"Oh Holy Night";"G"');
+      const files = findAblaufCsvFiles([dataDir]);
+      const first = syncAblaufSetlists(files, [songs[0], song('o-holy-night@64', 'O Holy Night', 64)], [], '');
+      const second = syncAblaufSetlists(files, [songs[0], song('stille-nacht@64', 'Stille Nacht', 64)], first.setlists, '');
+      expect(second.setlists[0].entries[1]).toMatchObject({ songId: 'stille-nacht@64', overrides: { musicalKey: 'G' } });
+    });
+
+    it('anderes Live-Set: Ablauf bleibt unberührt; einzelner fehlender Song behält seine Angaben', () => {
+      const before = [songs[0], songs[1], song('c@128', 'C', 128)];
+      const entries = before.map((s, i) => ({ entryId: String(i), songId: s.id, overrides: { notes: s.title } }));
+      const sync = synced(before, entries);
+      expect(sync([song('demo@0', 'Demo', 0), song('x@500', 'X', 500)]).changed).toEqual([]);
+      expect(sync([songs[0], songs[1]]).setlists[0].entries).toEqual(entries);
+    });
+
+    it('Section-Notizen: Großschreibung, alte Reste und unvollständige Sections', () => {
+      const s = (...names: string[]) => withSections(song('a@0', 'A', 0), ...names.map((n, i): [string, number] => [n, i * 8]));
+      const run = (names: string[], notes: Record<string, string>) => {
+        const sync = synced([s('verse', 'Solo')], [{ entryId: '1', songId: 'a@0', sectionNotes: notes }]);
+        return sync([s(...names)]).setlists[0].entries[0].sectionNotes;
+      };
+      expect(run(['Verse', 'Solo'], { 'verse#1': 'x' })).toEqual({ 'Verse#1': 'x' });
+      expect(run(['Gebet', 'Solo'], { 'verse#1': 'leise', 'Gebet#1': 'alt' })).toEqual({ 'Gebet#1': 'leise' });
+      const sync = synced([s('verse', 'Solo')], [{ entryId: '1', songId: 'a@0', sectionNotes: { 'Solo#1': 'x' } }]);
+      expect(sync([s('verse')], false).changed).toEqual([]);
+    });
+
+    it('von außen bearbeitete CSV: schon richtige Section-Namen bleiben', () => {
+      const dataDir = tempDir();
+      const path = join(dataDir, 'ablauf.csv');
+      const s = (...names: string[]) => withSections(song('a@0', 'A', 0), ...names.map((n, i): [string, number] => [n, i * 8]));
+      writeFileSync(path, '"Titel";"Sections"\n"A";""');
+      const first = syncAblaufSetlists(findAblaufCsvFiles([dataDir]), [s('Verse', 'Verse', 'Chorus')], [], '');
+      writeFileSync(path, '"Titel";"Sections"\n"A";"Chorus: laut"');
+      const second = syncAblaufSetlists(findAblaufCsvFiles([dataDir]), [s('Verse', 'Chorus', 'Chorus')], first.setlists, '');
+      expect(second.setlists[0].entries[0].sectionNotes).toEqual({ 'Chorus#1': 'laut' });
+    });
+
+    it('Zurückschreiben fehlgeschlagen: späterer neuer Song verliert das Umbenannte nicht', () => {
+      const { dataDir, first } = start();
+      const fresh = song('07-2-fürbitte@40', '07.2. Fürbitte', 40);
+      const files = findAblaufCsvFiles([dataDir]);
+      const second = syncAblaufSetlists(files, [songs[0], fresh, songs[1]], first.setlists, 'default');
+      const third = syncAblaufSetlists(files, [songs[0], fresh, songs[1], song('neu@90', 'Neu', 90)], second.setlists, 'default');
+      expect(third.changed[0].writeBack).toBe(true);
+      expect(third.setlists[1].entries.map((entry) => entry.songId)).toEqual(['intro@0', fresh.id, 'outro@64', 'neu@90']);
+      expect(third.setlists[1].entries[1].overrides?.musicalKey).toBe('H-Dur');
+    });
+
     it('verschobene oder kurz fehlende Sections: Notizen bleiben, wo sie sind', () => {
       const { dataDir, first } = start();
       const notes = first.setlists[1].entries[1].sectionNotes;

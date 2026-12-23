@@ -82,6 +82,12 @@ describe('Ablauf-CSV zurückschreiben', () => {
     expect(reload('Aufruf + Gebet')).toMatchObject({ songId: 'g@90', asProgram: true });
   });
 
+  it('Song fehlt in Live: Angaben bleiben in der CSV, der Import findet ihn später wieder', () => {
+    const entries: SetlistEntry[] = [{ entryId: 'e', songId: '01-2-hört-die-engel@32', overrides: { musicalKey: 'A-Dur' } }];
+    const csv = setlistToAblaufCsv({ ...setlist, entries }, []);
+    expect(setlistFromCsv(csv, songs).entries[0]).toMatchObject({ songId: 'b@32', overrides: { musicalKey: 'A-Dur' } });
+  });
+
   it('Kopfzeile und Quoting', () => {
     const csv = setlistToAblaufCsv(setlist, songs);
     expect(csv.split('\n')[0]).toBe('"Programm";"Titel";"Tonart";"Ending";"Notizen";"Danach";"Sheet";"Stop";"Sections";"Als Programm"');

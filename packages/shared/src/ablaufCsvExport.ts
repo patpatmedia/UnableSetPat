@@ -46,17 +46,15 @@ export function setlistToAblaufCsv(setlist: Setlist, songs: Song[]): string {
       continue;
     }
     const song = byId.get(entry.songId);
-    if (!song) {
-      // Song gibt es in Live nicht (mehr): als Programmpunkt erhalten statt still verlieren
-      lines.push([`⚠ ${entry.songId}`, '', '', '', 'Song fehlt in Live', '', '', '', '', ''].map(cell).join(';'));
-      continue;
-    }
+    // Song fehlt in Live: Titel aus der ID, damit alle Angaben erhalten bleiben und
+    // der Import ihn wiederfindet, wenn er zurückkommt
+    const title = song?.title ?? entry.songId.replace(/@[^@]*$/, '');
     const o = entry.overrides ?? {};
     const stop = o.stopAfter === true ? 'ja' : o.stopAfter === false ? 'nein' : '';
     lines.push(
       [
         '',
-        song.title,
+        title,
         o.musicalKey,
         o.ending,
         o.notes,

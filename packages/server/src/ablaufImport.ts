@@ -118,63 +118,77 @@ function sameIds(a: string[], b: string[]): boolean {
 
 type SectionSnapshot = NonNullable<NonNullable<Setlist['source']>['sections']>;
 
-/**
- * Umbenannte Songs: Die alte ID ist weg, an derselben Stelle im Arrangement
- * steht ein neuer Song. Schlüssel = alte ID.
- */
-export function findRenamedSongs(knownSongIds: string[], songs: Song[]): Map<string, Song> {
-  const known = new Set(knownSongIds);
-  const current = new Set(songs.map((song) => song.id));
-  const renamed = new Map<string, Song>();
-  for (const id of knownSongIds) {
-    if (current.has(id)) continue;
-    const beat = Number(id.slice(id.lastIndexOf('@') + 1));
-    const song = songs.find((candidate) => candidate.startBeat === beat && !known.has(candidate.id));
-    if (song) renamed.set(id, song);
-  }
-  return renamed;
+interface SongChanges {
+  /** Alte ID → derselbe Song unter neuer ID (verschoben oder umbenannt). */
+  successors: Map<string, Song>;
+  renamed: Song[];
+  /** Offenbar ein anderes Live-Set: Die meisten bekannten Songs sind weg. */
+  foreign: boolean;
+}
+
+/** `05-1-titel@128` → Titel-Teil und Startposition. */
+function splitSongId(id: string): { slug: string; beat: number } {
+  const at = id.lastIndexOf('@');
+  return { slug: id.slice(0, at), beat: Number(id.slice(at + 1)) };
 }
 
 /**
- * Sections-Stand für den nächsten Abgleich. Beim Verbinden kommen die Songs
- * kurz ohne Section-Clips an — dann den alten Stand behalten.
+ * Was ist aus den Songs vom letzten Abgleich geworden? Erst die verschobenen
+ * (gleicher Titel, andere Stelle), dann die umbenannten (gleiche Stelle, neuer
+ * Titel) — sonst gälte ein eingefügter Song als Umbenennung des verdrängten.
  */
-function snapshotSections(songs: Song[], before: SectionSnapshot, renamed: Map<string, Song>): SectionSnapshot {
-  const oldIdOf = new Map([...renamed].map(([oldId, song]) => [song.id, oldId]));
-  const snapshot: SectionSnapshot = {};
-  for (const song of songs) {
-    const previous = before[song.id] ?? before[oldIdOf.get(song.id) ?? ''];
-    if (song.sections.length > 0) {
-      snapshot[song.id] = song.sections.map((section) => [section.name, section.startBeat - song.startBeat]);
-    } else if (previous) snapshot[song.id] = previous;
+export function compareSongs(knownIds: string[], entryIds: string[], songs: Song[]): SongChanges {
+  const current = new Set(songs.map((song) => song.id));
+  const old = new Set([...knownIds, ...entryIds]);
+  const fresh = new Set(songs.filter((song) => !old.has(song.id)));
+  const vanished = [...old].filter((id) => !current.has(id)).sort((a, b) => splitSongId(a).beat - splitSongId(b).beat);
+  const successors = new Map<string, Song>();
+  const take = (id: string, matches: (song: Song) => boolean): Song | undefined => {
+    const song = [...fresh].find(matches);
+    if (!song) return undefined;
+    fresh.delete(song);
+    successors.set(id, song);
+    return song;
+  };
+  for (const id of vanished) take(id, (song) => splitSongId(song.id).slug === splitSongId(id).slug);
+  const stillThere = knownIds.filter((id) => current.has(id) || successors.has(id)).length;
+  const foreign = knownIds.length > 0 && stillThere * 2 < knownIds.length;
+  const renamed: Song[] = [];
+  if (!foreign) {
+    for (const id of vanished) {
+      if (successors.has(id)) continue;
+      const song = take(id, (candidate) => candidate.startBeat === splitSongId(id).beat);
+      if (song) renamed.push(song);
+    }
   }
-  return snapshot;
+  return { successors, renamed, foreign };
 }
 
 /**
  * Section-Notizen auf umbenannte Sections umhängen. Nur wenn alle Sections noch
  * an derselben Stelle liegen — sonst wäre nicht sicher, welche welche ist.
+ * `keepCurrent`: Namen, die es jetzt gibt, nicht anfassen (CSV von außen bearbeitet).
  */
 function moveSectionNotes(
   notes: Record<string, string>,
   before: [name: string, offsetBeats: number][] | undefined,
   song: Song,
+  keepCurrent: boolean,
 ): Record<string, string> {
   if (!before || before.length !== song.sections.length) return notes;
   if (before.some(([, offset], i) => offset !== song.sections[i].startBeat - song.startBeat)) return notes;
   const old = { sections: before.map(([name], i) => ({ id: String(i), name, startBeat: 0, lengthBeats: 0 })) };
-  const newKeys = new Map(
-    old.sections.map((section, i) => [
-      sectionNoteKey(old, section).toLowerCase(),
-      sectionNoteKey(song, song.sections[i]),
-    ]),
-  );
-  return Object.fromEntries(
-    Object.entries(notes).map(([key, text]) => {
-      const next = newKeys.get(key.toLowerCase());
-      return [next && next.toLowerCase() !== key.toLowerCase() ? next : key, text];
-    }),
-  );
+  const currentKeys = song.sections.map((section) => sectionNoteKey(song, section));
+  const newKeys = new Map(old.sections.map((section, i) => [sectionNoteKey(old, section).toLowerCase(), currentKeys[i]]));
+  const moved: [string, string][] = [];
+  const left: [string, string][] = [];
+  for (const [key, text] of Object.entries(notes)) {
+    const next = keepCurrent && currentKeys.includes(key) ? key : newKeys.get(key.toLowerCase());
+    if (next) moved.push([next, text]);
+    else left.push([key, text]);
+  }
+  // Notizen lebender Sections gewinnen gegen Reste zu Sections, die es nicht mehr gab
+  return { ...Object.fromEntries(left), ...Object.fromEntries(moved) };
 }
 
 /**
@@ -220,6 +234,8 @@ export function syncAblaufSetlists(
   songs: Song[],
   setlists: Setlist[],
   activeSetlistId: string,
+  /** Section-Clips dieser Verbindung sind gelesen, die Sections also vollständig. */
+  sectionsReady = true,
 ): AblaufSyncResult {
   // Ohne Songs aus Live kann nichts zugeordnet werden — später erneut
   if (songs.length === 0) return { setlists, activeSetlistId, changed: [] };
@@ -232,50 +248,83 @@ export function syncAblaufSetlists(
     const id = ablaufSetlistId(file.file);
     const existing = nextSetlists.find((setlist) => setlist.id === id);
     const known = existing?.source?.songIds;
-    const sectionsBefore = existing?.source?.sections ?? {};
-    const renamed = findRenamedSongs(known ?? [], songs);
-    const sections = snapshotSections(songs, sectionsBefore, renamed);
-    // Gleiche Datei und gleiche Songs in Live: App-Änderungen bleiben.
-    // Sonst aus der CSV neu bauen (App-Änderungen stehen per Zurückschreiben
-    // ohnehin in der CSV) — auch einmalig für ältere Setlists ohne Song-Stand.
-    const upToDate = existing?.source?.hash === file.hash && known !== undefined && sameIds(known, songIds);
-    if (upToDate && JSON.stringify(sections) === JSON.stringify(sectionsBefore)) continue;
+    const sameFile = existing?.source?.hash === file.hash;
+    const sameSongs = known !== undefined && sameIds(known, songIds);
+    const oldEntries = existing?.entries ?? [];
+    const { successors, renamed, foreign } = compareSongs(
+      known ?? [],
+      known ? oldEntries.flatMap((entry) => (entry.songId ? [entry.songId] : [])) : [],
+      songs,
+    );
+    // Anderes Set offen (oder Live lädt noch): Ablauf nicht anfassen
+    if (sameFile && foreign) continue;
+
+    const oldIdOf = new Map([...successors].map(([oldId, song]) => [song.id, oldId]));
+    const savedSections = existing?.source?.sections ?? {};
+    const sectionsBefore = (song: Song) => savedSections[song.id] ?? savedSections[oldIdOf.get(song.id) ?? ''];
+    const sections: SectionSnapshot = {};
+    for (const song of songs) {
+      const snapshot =
+        sectionsReady && song.sections.length > 0
+          ? song.sections.map((section): [string, number] => [section.name, section.startBeat - song.startBeat])
+          : sectionsBefore(song);
+      if (snapshot) sections[song.id] = snapshot;
+    }
+    if (sameFile && sameSongs && JSON.stringify(sections) === JSON.stringify(savedSections)) continue;
+
     let unmatched: string[] = [];
     let added: Song[] = [];
     let entries: SetlistEntry[];
-    if (upToDate) {
-      entries = existing.entries; // nur Sections geändert
-    } else {
+    // Nur neue Songs dazu: Aus der CSV finden Programmpunkte ihren neuen Song.
+    // Nicht, wenn die CSV hinterherhinkt (Zurückschreiben fehlgeschlagen).
+    const rebuild =
+      !sameFile ||
+      !known ||
+      (!sameSongs &&
+        successors.size === 0 &&
+        !existing.source?.unsaved &&
+        oldEntries.some((entry) => entry.kind === 'program') &&
+        known.every((songId) => songIds.includes(songId)));
+    if (rebuild) {
       const result = setlistFromCsv(file.csv, songs, {}, (title) =>
-        [...renamed].find(([oldId, song]) => songIdFor(title, song.startBeat) === oldId)?.[1].id,
+        [...successors].find(([oldId]) => songIdFor(title, splitSongId(oldId).beat) === oldId)?.[1].id,
       );
       if (result.entries.length === 0) continue;
       ({ entries, unmatched } = result);
-      // Neue Songs aus Live nur bei einer bestehenden Setlist ergänzen (beim
-      // ersten Import gilt die CSV allein). Umbenannte sind keine neuen.
-      if (existing) {
-        const notNew = new Set([...(known ?? []), ...[...renamed.values()].map((song) => song.id)]);
-        ({ entries, added } = insertNewSongs(entries, songs, notNew));
-      }
+    } else {
+      entries = oldEntries.map((entry) => {
+        const song = entry.songId ? successors.get(entry.songId) : undefined;
+        return song && entry.kind !== 'program' ? { ...entry, songId: song.id } : entry;
+      });
     }
-    const oldIdOf = new Map([...renamed].map(([oldId, song]) => [song.id, oldId]));
+    // Neue Songs aus Live nur bei einer bestehenden Setlist ergänzen (beim
+    // ersten Import gilt die CSV allein). Was schon vorher bewusst nicht im
+    // Ablauf stand, kommt auch umbenannt oder verschoben nicht dazu.
+    if (existing) {
+      const wasListed = new Set(oldEntries.map((entry) => entry.songId));
+      const notNew = [...successors].filter(([oldId]) => !wasListed.has(oldId)).map(([, song]) => song.id);
+      ({ entries, added } = insertNewSongs(entries, songs, new Set([...(known ?? []), ...notNew])));
+    }
     let notesMoved = false;
-    entries = entries.map((entry) => {
-      if (entry.kind === 'program' || !entry.sectionNotes) return entry;
-      const song = songs.find((candidate) => candidate.id === entry.songId);
-      if (!song) return entry;
-      const before = sectionsBefore[song.id] ?? sectionsBefore[oldIdOf.get(song.id) ?? ''];
-      const sectionNotes = moveSectionNotes(entry.sectionNotes, before, song);
-      if (JSON.stringify(sectionNotes) === JSON.stringify(entry.sectionNotes)) return entry;
-      notesMoved = true;
-      return { ...entry, sectionNotes };
-    });
+    if (sectionsReady) {
+      entries = entries.map((entry) => {
+        if (entry.kind === 'program' || !entry.sectionNotes) return entry;
+        const song = songs.find((candidate) => candidate.id === entry.songId);
+        if (!song) return entry;
+        const sectionNotes = moveSectionNotes(entry.sectionNotes, sectionsBefore(song), song, !sameFile);
+        if (JSON.stringify(sectionNotes) === JSON.stringify(entry.sectionNotes)) return entry;
+        notesMoved = true;
+        return { ...entry, sectionNotes };
+      });
+    }
+    const writeBack = added.length > 0 || renamed.length > 0 || notesMoved || existing?.source?.unsaved === true;
     const setlist: Setlist = {
-      ...(upToDate ? existing : {}),
+      ...(rebuild ? {} : existing),
       id,
       name: existing?.name ?? ablaufSetlistName(file.file),
       entries,
-      source: { file: file.file, hash: file.hash, songIds, sections },
+      // `unsaved` nimmt der Host weg, sobald die CSV geschrieben ist
+      source: { file: file.file, hash: file.hash, songIds, sections, ...(writeBack ? { unsaved: true as const } : {}) },
     };
     if (existing) {
       nextSetlists = nextSetlists.map((candidate) => (candidate.id === id ? setlist : candidate));
@@ -287,10 +336,10 @@ export function syncAblaufSetlists(
     changed.push({
       setlist,
       unmatched,
-      reimported: existing !== undefined && !upToDate,
+      reimported: existing !== undefined && rebuild,
       added: added.map((song) => song.title),
-      renamed: [...renamed.values()].map((song) => song.title),
-      writeBack: added.length > 0 || renamed.size > 0 || notesMoved,
+      renamed: renamed.map((song) => song.title),
+      writeBack,
     });
   }
   return { setlists: nextSetlists, activeSetlistId: nextActive, changed };

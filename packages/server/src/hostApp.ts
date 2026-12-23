@@ -124,6 +124,8 @@ export function createHostApp(options: HostAppOptions): HostApp {
 
   // --- Ablauf-CSV im Datenordner automatisch übernehmen ------------------------
   let persistedStateLoaded = false;
+  /** Beim Verbinden kommen die Locators vor den Section-Clips — bis dahin sind Sections unvollständig. */
+  let sectionsReady = false;
   const syncAblaufCsv = () => {
     if (!options.dataDir || !persistedStateLoaded) return;
     const files = findAblaufCsvFiles(ablaufSearchDirs(options.dataDir));
@@ -134,6 +136,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
       store.getSongs(),
       store.getSetlists(),
       store.getActiveSetlistId(),
+      sectionsReady,
     );
     if (result.changed.length === 0) return;
     // Neue und umbenannte Songs/Sections aus Live in die CSV übernehmen
@@ -142,9 +145,10 @@ export function createHostApp(options: HostAppOptions): HostApp {
       if (!writeBack) continue;
       try {
         const written = writeAblaufCsv(options.dataDir, setlist, store.getSongs(), csvBackedUp);
-        if (written.status === 'written') {
+        if (written.status === 'written' || written.status === 'unchanged') {
+          const { unsaved: _unsaved, ...source } = setlist.source!;
           setlists = setlists.map((candidate) =>
-            candidate.id === setlist.id ? { ...candidate, source: { ...candidate.source!, hash: written.hash } } : candidate,
+            candidate.id === setlist.id ? { ...candidate, source: { ...source, hash: written.hash } } : candidate,
           );
           if (added.length > 0) log(`Ablauf-CSV um neue Songs aus Live ergänzt: ${added.join(', ')}`);
           if (renamed.length > 0) log(`Ablauf-CSV: in Live umbenannt, Notizen behalten: ${renamed.join(', ')}`);
@@ -247,7 +251,10 @@ export function createHostApp(options: HostAppOptions): HostApp {
     store.setBridgeStatus(withSetupWarnings(status));
     const justConnected = status.connected && !bridgeWasConnected;
     bridgeWasConnected = status.connected;
-    if (!status.connected) clearTimeout(tracksRetry);
+    if (!status.connected) {
+      clearTimeout(tracksRetry);
+      sectionsReady = false;
+    }
     if (justConnected) {
       // Nach (Re)Connect Mixer-Zustand einmalig nachziehen (nicht erneut beim Version-Update)
       loadTracks();
@@ -293,6 +300,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
         }, chordsPollMs)
       : undefined;
   bridge.on('sectionClips', (clips) => {
+    sectionsReady = true;
     lastSectionClips = clips;
     if (lastCuePoints.length > 0) rebuildSongs();
   });
@@ -742,7 +750,8 @@ export function createHostApp(options: HostAppOptions): HostApp {
           try {
             const result = writeAblaufCsv(options.dataDir, updated, store.getSongs(), csvBackedUp);
             if (result.status === 'written') {
-              updated = { ...updated, source: { ...updated.source!, hash: result.hash } };
+              const { unsaved: _unsaved, ...source } = updated.source;
+              updated = { ...updated, source: { ...source, hash: result.hash } };
               if (result.backup) log(`Ablauf-CSV: Original gesichert → ${result.backup}`);
               log(`Ablauf-CSV aktualisiert: ${result.path}`);
             } else if (result.status === 'conflict') {
