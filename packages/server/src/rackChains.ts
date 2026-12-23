@@ -131,17 +131,23 @@ export interface LiveRack {
   names: string[];
 }
 
-/** Gewählte Chain; ohne passenden Stand im gespeicherten Set nur der Zahlenwert. */
+/**
+ * Gewählte Chain; ohne passenden Stand im gespeicherten Set nur der Zahlenwert.
+ * `undefined`: Alle Chains liegen auf demselben Bereich und klingen immer
+ * zusammen — da gibt es nichts zu wählen, also auch nichts anzuzeigen.
+ */
 export function activeChain(
   rack: LiveRack,
   trackIndex: number,
   trackName: string,
   saved: readonly SavedTrack[],
-): TrackChain {
+): TrackChain | undefined {
   const sameName = saved.filter((track) => track.name === trackName);
   // Ungespeichert verschobene Spuren: der Name entscheidet, wenn er eindeutig ist
   const track = saved[trackIndex]?.name === trackName ? saved[trackIndex] : sameName.length === 1 ? sameName[0] : undefined;
   if (!track || track.zones.length !== rack.names.length) return { value: rack.value };
+  const [first] = track.zones;
+  if (track.zones.every(({ min, max }) => min === first.min && max === first.max)) return undefined;
   const active = rack.names.filter((_, i) => rack.value >= track.zones[i].min && rack.value <= track.zones[i].max);
   return { value: rack.value, name: active.join(' + ') };
 }

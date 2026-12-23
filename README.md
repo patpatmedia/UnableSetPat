@@ -40,7 +40,8 @@ Setlist — **ohne die Live-Session anzufassen** und **ohne Internetverbindung**
   Instrument-Rack mit mehreren Chains, steht unter der Spur der Name der
   gerade per Chain Selector gewählten. Live meldet nur Änderungen (kein
   Polling); die Bereiche der Chains liest der Host aus dem gespeicherten Set.
-  Braucht Live 12 auf demselben Rechner, sonst steht dort nur der Zahlenwert
+  Braucht Live 12 auf demselben Rechner, sonst steht dort nur der Zahlenwert.
+  Liegen alle Chains auf demselben Bereich (Layer), wird nichts angezeigt
 - **Akkord-Laufband**: Akkorde pro Section als horizontales Band, das
   synchron zur Wiedergabe unter einem festen Playhead durchläuft (nächste
   Section schon sichtbar; folgt der nächste Song ohne Stopp, erscheint sein
