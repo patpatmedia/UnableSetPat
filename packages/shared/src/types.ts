@@ -325,6 +325,8 @@ export interface EngineState {
   preRollBars: number;
   /** Pre-Roll nur, wenn aus dem Stopp eine Section angetippt wird (nicht bei Sprüngen während der Wiedergabe). */
   preRollOnlyFromStop: boolean;
+  /** Guide-Spuren (+GUIDE, +LOOPGUIDE, +JUMPGUIDE) automatisch stumm/hörbar schalten. */
+  guideAutoMute: boolean;
   hidePlayed: boolean;
   /**
    * In den Settings deaktivierte Tabs (z. B. `lyrics`). Gilt für alle
@@ -440,6 +442,7 @@ export const INITIAL_ENGINE: EngineState = {
   safeMode: false,
   preRollBars: 0,
   preRollOnlyFromStop: true,
+  guideAutoMute: true,
   hidePlayed: false,
   hiddenViews: [],
   playedEntryIds: [],

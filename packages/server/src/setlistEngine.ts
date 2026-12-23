@@ -118,6 +118,11 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   /** Wie oft der aktive Section-Loop schon zurückgesprungen ist. */
   private loopWraps = 0;
   /**
+   * Loop, der nur für den gecueten Sprung gelöst wurde: Wird der Sprung
+   * verworfen, bevor die Section zu Ende ist, kommt er zurück.
+   */
+  private loopReleasedForJump: { sectionId: string; wraps: number } | null = null;
+  /**
    * Ziel des letzten Sprungs bei stehendem Transport (Tap auf einen Song,
    * STOP-Marker). Play/Continue fährt es vor dem Start erneut an: Sonst
    * startet Live mit `continue_playing` dort, wo sein Playhead tatsächlich
@@ -156,7 +161,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     return { ...this.state, playedEntryIds: [...this.state.playedEntryIds] };
   }
 
-  restoreSettings(settings: Partial<Pick<EngineState, 'jumpMode' | 'safeMode' | 'preRollBars' | 'preRollOnlyFromStop' | 'hidePlayed' | 'hiddenViews'>>): void {
+  restoreSettings(settings: Partial<Pick<EngineState, 'jumpMode' | 'safeMode' | 'preRollBars' | 'preRollOnlyFromStop' | 'guideAutoMute' | 'hidePlayed' | 'hiddenViews'>>): void {
     this.state = { ...this.state, ...settings };
     this.emitChanged();
   }
@@ -279,6 +284,11 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     this.emitChanged();
   }
 
+  setGuideAutoMute(enabled: boolean): void {
+    this.state.guideAutoMute = Boolean(enabled);
+    this.emitChanged();
+  }
+
   /** Pre-Roll in Takten für einen Section-Sprung (0 bei Song-Sprüngen). */
   private preRollFor(section: Section | undefined, isPlaying: boolean): number {
     if (!section) return 0;
@@ -363,6 +373,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     if (!this.state.queued) return;
     this.cancelLoopJump();
     delete this.state.queued;
+    this.restoreReleasedLoop();
     this.emitChanged();
   }
 
@@ -375,6 +386,13 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     if (this.state.safeMode && this.bridge.getTransport().isPlaying) {
       this.log('Safe Mode aktiv — sofortiger Sprung blockiert');
       return false;
+    }
+    if (this.armed?.kind === 'queued' && !this.armed.viaLoop && this.bridge.getTransport().isPlaying) {
+      // Live führt den Locator-Sprung schon an der nächsten Taktgrenze aus und
+      // lässt ihn sich nicht wieder nehmen. Zusätzlich selbst zu springen hieße:
+      // Das Ziel startet, und einen Takt später noch einmal.
+      this.log('Sprung liegt schon bei Live — kommt an der nächsten Taktgrenze');
+      return this.jumpAtNextBar();
     }
     this.executeQueuedJump(timeSig);
     return true;
@@ -527,6 +545,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     const song = this.songById(songId);
     const section = song?.sections.find((candidate) => candidate.id === sectionId);
     if (!song || !section) return;
+    this.loopReleasedForJump = null;
     if (enabled) {
       this.bridge.setLoop(section.startBeat, section.lengthBeats, true);
       this.state.loopSectionId = sectionId;
@@ -558,10 +577,35 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     delete this.state.loopSectionId;
   }
 
+  /** Loop für den gecueten Sprung freigeben — mit der Option, ihn zurückzuholen. */
+  private releaseLoopForJump(): void {
+    const sectionId = this.state.loopSectionId;
+    if (!sectionId) return;
+    this.loopReleasedForJump = { sectionId, wraps: this.loopWraps };
+    this.clearSectionLoop('gecueter Sprung');
+  }
+
+  /** Gecueter Sprung verworfen: den dafür gelösten Loop wieder setzen, solange der Playhead noch darin ist. */
+  private restoreReleasedLoop(): void {
+    const released = this.loopReleasedForJump;
+    this.loopReleasedForJump = null;
+    // Liegt der Sprung schon bei Live, kommt er trotz Verwerfen — dann kein Loop
+    if (!released || this.armed || this.state.loopSectionId) return;
+    const section = this.sectionById(released.sectionId);
+    const position = this.bridge.getTransport().positionBeats;
+    if (!section || position < section.startBeat || position >= section.startBeat + section.lengthBeats) return;
+    this.bridge.setLoop(section.startBeat, section.lengthBeats, true);
+    this.state.loopSectionId = section.id;
+    this.loopWraps = released.wraps;
+    this.loopDismissedId = undefined;
+    this.log(`Loop wieder gesetzt: ${section.name} (Sprung verworfen)`);
+  }
+
   /** Nach einem Sprung gilt jede Section als neu betreten — Auto-Loops greifen wieder. */
   private forgetLoopHistory(): void {
     this.lastSectionId = undefined;
     this.loopDismissedId = undefined;
+    this.loopReleasedForJump = null;
   }
 
   /**
@@ -649,7 +693,14 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
             : (DEFAULT_TICK_SECONDS * Math.max(0, transport.bpm)) / 60;
           // Letzte Meldung, deren Befehl Live noch vor (oder kurz nach) der
           // Grenze ausführt: Ausführung bei now + step
-          if (boundary !== null && boundary > prev + 1e-9 && boundary - now <= 2 * step + 1e-9) {
+          if (boundary !== null && this.runsIntoQueued(boundary, now, transport.timeSig)) {
+            // Das Ziel kommt ohnehin als Nächstes: durchlaufen lassen statt neu zu
+            // setzen (hörbarer Ruckler) und erst beim Ankommen als erledigt melden
+            if (crossedBoundary(prev, now, boundary)) {
+              this.executeQueuedJump(transport.timeSig, 0, true, true);
+              jumped = true;
+            }
+          } else if (boundary !== null && boundary > prev + 1e-9 && boundary - now <= 2 * step + 1e-9) {
             const executesAt = now + step;
             const offset = Math.max(
               -MAX_PHASE_OFFSET_BEATS,
@@ -800,7 +851,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     // Im letzten Takt vor der Grenze, aber mit Luft für zwei Meldeschritte
     if (remaining > barBeats + EPSILON || remaining <= 2 * step + EPSILON) return;
 
-    this.clearSectionLoop('gecueter Sprung');
+    this.releaseLoopForJump();
     this.bridge.setLoop(target, boundary - target, true);
     this.armed = {
       kind: 'queued',
@@ -811,6 +862,22 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       ...(queued.entryId ? { entryId: queued.entryId } : {}),
     };
     this.log(`Rückwärts-Sprung über Loop-Klammer ${target}–${boundary}`);
+  }
+
+  /**
+   * Läuft Live an der Grenze von selbst ins gecuete Ziel? Nicht mit aktivem
+   * Loop (der wirft zurück) und nicht, wenn die Position weit dahinter liegt
+   * (Klick in Live) — dann springt der Host.
+   */
+  private runsIntoQueued(boundary: number, now: number, timeSig: [number, number]): boolean {
+    const queued = this.state.queued;
+    const song = queued ? this.songById(queued.songId) : undefined;
+    if (!queued || !song || this.state.loopSectionId || now - boundary > SEEK_BEATS) return false;
+    const section = queued.sectionId
+      ? song.sections.find((candidate) => candidate.id === queued.sectionId)
+      : undefined;
+    const target = jumpTargetBeats(song, section, this.preRollFor(section, true), timeSig);
+    return Math.abs(target - boundary) < EPSILON;
   }
 
   /**
@@ -839,6 +906,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     if (section?.id !== this.lastSectionId) {
       this.lastSectionId = section?.id;
       if (this.loopDismissedId !== section?.id) this.loopDismissedId = undefined;
+      if (this.loopReleasedForJump?.sectionId !== section?.id) this.loopReleasedForJump = null;
     }
 
     let looped = this.activeLoop();
@@ -871,7 +939,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
         const boundary = jumpBoundaryFor(this.jumpModeAt(song, now), now, transport.timeSig, song);
         const barBeats = quarterBeatsPerBar(transport.timeSig);
         if (boundary !== null && Math.abs(boundary - end) < EPSILON && end - now <= barBeats) {
-          this.clearSectionLoop('gecueter Sprung');
+          this.releaseLoopForJump();
           this.emitChanged();
         }
       }
@@ -1074,11 +1142,14 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
    * @param cueWhenStopped Bei stehendem Transport zusätzlich den Locator am
    *   Ziel anspringen. Aus, wenn direkt danach gestartet wird — den
    *   Locator-Sprung samt start_playing übernimmt dann startAt().
+   * @param alreadyThere Live ist von selbst ins Ziel gelaufen: nur den Zustand
+   *   nachziehen, die Position nicht anfassen.
    */
   private executeQueuedJump(
     timeSig: [number, number],
     phaseOffsetBeats = 0,
     cueWhenStopped = true,
+    alreadyThere = false,
   ): void {
     const queued = this.state.queued;
     if (!queued) return;
@@ -1097,16 +1168,20 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     this.armed = null;
     this.clearSectionLoop('Sprung');
     const beats = Math.max(0, target + phaseOffsetBeats);
-    this.teleport(beats);
-    if (beats < target) {
-      this.landingBeats = target;
-      this.prevPositionBeats = target;
-    }
+    // Zustand VOR dem Positionieren: Die Bridge meldet die neue Position sofort
+    // zurück. Stünde der Sprung dann noch in der Queue, ginge er gleich noch
+    // einmal an Live (das Ziel startete einen Takt später erneut).
+    delete this.state.queued;
     this.enterFresh(section, beats);
     if (queued.entryId) this.state.currentEntryId = queued.entryId;
     else {
       const match = this.playableEntries().find((candidate) => candidate.songId === song.id);
       if (match) this.state.currentEntryId = match.entryId;
+    }
+    if (!alreadyThere) this.teleport(beats);
+    if (beats < target) {
+      this.landingBeats = target;
+      this.prevPositionBeats = target;
     }
     if (!this.bridge.getTransport().isPlaying) {
       this.parked = {
@@ -1122,7 +1197,6 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     } else {
       this.parked = null;
     }
-    delete this.state.queued;
     this.emitChanged();
   }
 

@@ -116,6 +116,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
       safeMode: engineState.safeMode,
       preRollBars: engineState.preRollBars,
       preRollOnlyFromStop: engineState.preRollOnlyFromStop,
+      guideAutoMute: engineState.guideAutoMute,
       hidePlayed: engineState.hidePlayed,
       hiddenViews: engineState.hiddenViews,
       clockRules: store.getClockRules(),
@@ -184,9 +185,15 @@ export function createHostApp(options: HostAppOptions): HostApp {
   let lastTracks: TrackInfo[] = [];
   const guides = new GuideTrackController((trackIndex, mute) => bridge.setTrackMute(trackIndex, mute));
   const updateGuides = () => {
+    const engineState = engine.getState();
+    // Abgeschaltet: Spuren bleiben, wie sie gerade sind
+    if (!engineState.guideAutoMute) {
+      guides.release();
+      return;
+    }
     if (lastTracks.length === 0) return;
     const situation = guideSituation(
-      engine.getState(),
+      engineState,
       store.getSongs(),
       bridge.getTransport().positionBeats,
       engine.nextSongId(),
@@ -556,6 +563,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
         ...(settings.safeMode !== undefined ? { safeMode: settings.safeMode } : {}),
         ...(settings.preRollBars !== undefined ? { preRollBars: settings.preRollBars } : {}),
         ...(typeof settings.preRollOnlyFromStop === 'boolean' ? { preRollOnlyFromStop: settings.preRollOnlyFromStop } : {}),
+        ...(typeof settings.guideAutoMute === 'boolean' ? { guideAutoMute: settings.guideAutoMute } : {}),
         ...(settings.hidePlayed !== undefined ? { hidePlayed: settings.hidePlayed } : {}),
       });
       if (Array.isArray(settings.hiddenViews)) engine.setHiddenViews(settings.hiddenViews);
@@ -715,6 +723,10 @@ export function createHostApp(options: HostAppOptions): HostApp {
         break;
       case 'setPreRollOnlyFromStop':
         engine.setPreRollOnlyFromStop(message.enabled);
+        persistSettings();
+        break;
+      case 'setGuideAutoMute':
+        engine.setGuideAutoMute(message.enabled);
         persistSettings();
         break;
       case 'setHidePlayed':

@@ -1,0 +1,78 @@
+# Bekannte Bugs: Playback und Loops
+
+Stand: 23.12.2026. Gefunden bei der Durchsicht von `setlistEngine.ts`,
+nachgestellt mit der Engine und einer Test-Bridge, **nicht** am echten Live.
+
+## Offen
+
+### 1. Locators neu laden, während ein Loop läuft
+
+- **Was passiert:** Section-IDs enthalten den Index im Song (`song@0#1`). Kommt
+  vor der geloopten Section eine dazu oder fällt eine weg, zeigt
+  `loopSectionId` nach dem Neuladen auf die falsche Section. Ein von Hand
+  gesetzter Loop wird dann gelöst, ein Auto-Loop kurz aus- und wieder
+  eingeschaltet (der Zähler von `+LOOP:n` beginnt neu).
+- **Auch betroffen (aus dem Code):** eine gecuete Section, `queued.sectionId`
+  hängt an derselben ID. Der Sprung kann in der falschen Section landen.
+- **Bis dahin:** Im laufenden Loop oder mit gecueter Section nicht neu laden.
+- **Lösung:** In `setSongs()` Loop und Queue über Song und Startbeat der alten
+  Section auf die neue ID umziehen; gibt es sie nicht mehr, sauber lösen.
+
+### 2. Verworfener Sprung wird trotzdem ausgeführt
+
+- **Was passiert:** Liegt ein Locator-Sprung schon bei Live und man drückt ✕,
+  springt der Host nach Ablauf der Frist selbst, falls Live nicht springt
+  (`followArmedJump`). Springt Live, lässt sich das nicht mehr verhindern.
+- **Lösung:** Beim Verwerfen merken, dass der Host nicht nachhelfen darf.
+
+### 3. Kurze Takte: Neustart direkt nach dem Anfang springt doppelt
+
+- **Was passiert:** Bei Takten bis 2 Beats (2/4, 3/8) den Song oder die Section
+  kurz nach dem Anfang neu cuen: Position vor und nach Lives Rücksprung liegen
+  beide in der Ankunfts-Toleranz (2 Beats). Der Host erkennt den Sprung nicht
+  und springt nach der Frist noch einmal.
+- **Lösung:** In `followArmedJump` auch bei Locator-Sprüngen einen deutlichen
+  Rückschritt ans Ziel als Ankunft werten (wie schon bei der Loop-Klammer).
+
+### 4. `+LOOP:1` spielt zweimal
+
+- **Was passiert:** Der Loop wird erst nach dem ersten Umlauf gelöst.
+- **Lösung:** Bei `count === 1` gar keinen Loop setzen, auch in `holdsInLoop`.
+
+### 5. AbleSet `escapeLoop` genau am Loop-Ende wirkt nicht
+
+- **Was passiert:** Meldet Live gerade das Loop-Ende, gilt schon die nächste
+  Section als aktuell. Der Befehl trifft dann die falsche, der Auto-Loop wird
+  sofort neu gesetzt. Der Knopf „Loop beenden“ ist nicht betroffen.
+- **Lösung:** Beim Ausschalten immer den aktiven Loop (`loopSectionId`) nehmen.
+
+### 6. Loop bleibt nach Stop → Programmpunkt → Play stehen
+
+- **Was passiert:** Stop im Loop, Programmpunkt antippen, Play: Liegt der
+  nächste Song im Arrangement **vor** dem Loop, bleiben Loop-Klammer und
+  Anzeige („↻ Loop“) aktiv.
+- **Lösung:** In `startAt()` den Loop lösen, wenn das Ziel außerhalb liegt.
+
+### 7. Nach STOP kurz der falsche Song in der Anzeige
+
+- **Was passiert:** Hält Live etwas hinter der Grenze an und beginnt dort direkt
+  der Arrangement-Nachbar, kann die Anzeige auf diesen wechseln, obwohl laut
+  Setlist ein anderer folgt. Play startet trotzdem den richtigen Song.
+- **Lösung:** Im Stopp bei geparktem Ziel den Eintrag nicht nach der Position
+  nachziehen.
+
+## Am echten Live prüfen
+
+- **Verwirft Live einen übergebenen Locator-Sprung,** wenn danach die Position
+  gesetzt wird? Der Host nimmt an: nein. Deshalb wartet „Jetzt springen“ in
+  diesem Fall auf Lives Sprung an der nächsten Taktgrenze. Verwirft Live ihn
+  doch, könnte „Jetzt“ dort wieder sofort springen.
+- **Übergabe, dann sofort ein anderes Ziel und „Jetzt“:** Nimmt Live den alten
+  Sprung nicht zurück, landet es danach am alten Ziel (nicht nachgestellt).
+
+## Behoben am 23.12.2026
+
+- „Jetzt springen“ sprang mit Locator am Ziel doppelt (Song begann neu).
+- Gecueten Sprung kurz vor dem Loop-Ende verworfen: Der Loop kam nicht zurück.
+- Cue auf das, was ohnehin als Nächstes kommt: Die Position wurde unnötig neu
+  gesetzt (möglicher Ruckler). Jetzt läuft Live einfach durch.

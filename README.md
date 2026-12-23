@@ -17,7 +17,7 @@ Setlist — **ohne die Live-Session anzufassen** und **ohne Internetverbindung**
 
 - **Setlist aus Ableton-Locators**: Songs, Beschreibungen (`{…}`), Sections
   (`>Chorus`), Marker (`SONG END`, `STOP`), ignorierte Locators (`*`), Flags
-  (`+LOOP:4`, `+STOP`) — die Live-Session wird nie verändert
+  (`+LOOP:4`, `+STOP`) — Locators und vorhandene Clips werden nie verändert
 - **Live umsortierbar**: Drag & Drop, Songs mehrfach, Sets mit Zwischensummen,
   Farben/Notizen/Tags, Skip, „gespielt"-Häkchen, Plaintext-Import/-Export,
   mehrere Setlists (Show-Presets)

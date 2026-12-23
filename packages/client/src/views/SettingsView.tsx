@@ -142,6 +142,13 @@ export function SettingsView() {
           disabled={locked}
           onChange={(checked) => send({ type: 'setPreRollOnlyFromStop', enabled: checked })}
         />
+        <Toggle
+          label="Guide-Spuren automatisch stumm schalten (+GUIDE, +LOOPGUIDE, +JUMPGUIDE) – aus: UnableSet lässt ihre Mutes in Ableton, wie sie sind"
+          testId="guide-auto-mute-toggle"
+          checked={engine.guideAutoMute}
+          disabled={locked}
+          onChange={(checked) => send({ type: 'setGuideAutoMute', enabled: checked })}
+        />
       </Card>
 
       <Card title="Dieses Gerät">
