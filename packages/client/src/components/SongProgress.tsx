@@ -97,15 +97,18 @@ export function SongProgress({
             </button>
           );
         })}
-        {/* Playhead — Positions-Updates kommen nur alle ~100 ms, die kurze
-            lineare Transition glättet das Stottern dazwischen */}
+        {/* Playhead — per transform (GPU-composited, kein Layout-Reflow bei 60 fps) */}
         <div
-          className="pointer-events-none absolute top-0 h-full w-0.5 bg-stage-text transition-[left] duration-150 ease-linear"
-          style={{ left: `${progress * 100}%` }}
-        />
+          aria-hidden
+          className="pointer-events-none absolute inset-0 transition-transform duration-150 ease-linear"
+          style={{ transform: `translateX(${progress * 100}%)` }}
+        >
+          <div className="h-full w-0.5 bg-stage-text" />
+        </div>
         <div
-          className="pointer-events-none absolute top-0 h-full bg-stage-accent/15 transition-[width] duration-150 ease-linear"
-          style={{ width: `${progress * 100}%` }}
+          aria-hidden
+          className="pointer-events-none absolute inset-0 origin-left bg-stage-accent/15 transition-transform duration-150 ease-linear"
+          style={{ transform: `scaleX(${progress})` }}
         />
       </div>
     </div>

@@ -223,10 +223,13 @@ export function createHostApp(options: HostAppOptions): HostApp {
     syncAblaufCsv();
   };
 
+  let bridgeWasConnected = bridge.getStatus().connected;
   bridge.on('status', (status) => {
     store.setBridgeStatus(withSetupWarnings(status));
-    if (status.connected) {
-      // Nach (Re)Connect Mixer-Zustand nachziehen
+    const justConnected = status.connected && !bridgeWasConnected;
+    bridgeWasConnected = status.connected;
+    if (justConnected) {
+      // Nach (Re)Connect Mixer-Zustand einmalig nachziehen (nicht erneut beim Version-Update)
       bridge.refreshTracks().catch(() => undefined);
     }
   });

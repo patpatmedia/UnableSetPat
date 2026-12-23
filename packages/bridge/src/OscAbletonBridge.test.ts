@@ -361,7 +361,33 @@ describe('OscAbletonBridge (Integration, UDP localhost)', () => {
     expect(await moved).toBe(0.25);
   });
 
-  it('setzt das Loop-Bracket für Section-Loops', async () => {
+  it('bündelt parallele refreshTracks-Aufrufe zu einem einzigen Durchlauf', async () => {
+    const { bridge } = await setup();
+    await bridge.connect();
+    await waitForConnected(bridge);
+
+    let trackEvents = 0;
+    bridge.on('tracks', () => {
+      trackEvents += 1;
+    });
+    const [first, second] = await Promise.all([bridge.refreshTracks(), bridge.refreshTracks()]);
+    expect(first).toEqual(second);
+    expect(first.length).toBeGreaterThan(0);
+    expect(trackEvents).toBe(1);
+  });
+
+  it('bricht offene Requests beim disconnect sauber ab statt hängen zu bleiben', async () => {
+    const { bridge, simulator } = await setup();
+    await bridge.connect();
+    await waitForConnected(bridge);
+    await simulator.close();
+
+    const pending = bridge.refreshCuePoints();
+    await bridge.disconnect();
+    await expect(pending).rejects.toThrow('Bridge getrennt');
+  });
+
+    it('setzt das Loop-Bracket für Section-Loops', async () => {
     const { bridge, simulator } = await setup();
     await bridge.connect();
     await waitForConnected(bridge);

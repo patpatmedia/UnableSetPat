@@ -9,26 +9,28 @@
  * Zeilen (Titel + Tonart), bleibt beim Scrollen der Ansicht stehen.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isProgramEntry, isSongAsProgram } from '@unableset/shared';
-import { resolveEntry, selectActiveSetlist, selectPlaybackMode, useAppStore } from '../store.js';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isProgramEntry, isSongAsProgram, isSongEntry, songWithOverrides } from '@unableset/shared';
+import { selectActiveSetlist, selectPlaybackMode, useAppStore } from '../store.js';
 import { navigate } from '../navigation.js';
 import { formatBeatsAsDuration } from '../format.js';
 
 /** So lange folgt die Liste nach eigenem Scrollen nicht mehr automatisch. */
 const MANUAL_SCROLL_PAUSE_MS = 8000;
 
-export function PerformanceSetlist({ compact = false }: { compact?: boolean } = {}) {
-  const state = useAppStore((s) => s);
-  const setlist = selectActiveSetlist(state);
-  const { engine, locked } = state;
-  const bpm = state.transport.bpm;
+export const PerformanceSetlist = memo(function PerformanceSetlist({ compact = false }: { compact?: boolean } = {}) {
+  const setlist = useAppStore(selectActiveSetlist);
+  const songs = useAppStore((s) => s.songs);
+  const engine = useAppStore((s) => s.engine);
+  const locked = useAppStore((s) => s.locked);
+  const bpm = useAppStore((s) => s.transport.bpm);
+  // Probemodus „Bearbeiten": Tippen setzt nur die Ansicht, markiert wird der angezeigte Eintrag
+  const viewEntryId = useAppStore((s) => (selectPlaybackMode(s) === 'edit' ? s.viewCursor?.entryId : undefined));
+  const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
   // Stabile Referenz: sonst würde jede Positionsmeldung neu scrollen
   const entries = useMemo(() => setlist?.entries ?? [], [setlist]);
   const currentIndex = entries.findIndex((entry) => entry.entryId === engine.currentEntryId);
   const queuedEntryId = engine.queued?.entryId;
-  // Probemodus „Bearbeiten": Tippen setzt nur die Ansicht, markiert wird der angezeigte Eintrag
-  const viewEntryId = selectPlaybackMode(state) === 'edit' ? state.viewCursor?.entryId : undefined;
 
   const listRef = useRef<HTMLOListElement>(null);
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
@@ -116,7 +118,8 @@ export function PerformanceSetlist({ compact = false }: { compact?: boolean } = 
           const program = isProgramEntry(entry) ? entry : undefined;
           // Auch Songs, die als Programmpunkt markiert sind, sehen so aus
           const programLook = program !== undefined || isSongAsProgram(entry);
-          const song = program ? undefined : resolveEntry(state, entry);
+          const baseSong = isSongEntry(entry) ? songsById.get(entry.songId) : undefined;
+          const song = baseSong && isSongEntry(entry) ? songWithOverrides(baseSong, entry) : undefined;
           const title = program ? program.title || 'Programmpunkt' : (song?.title ?? 'Song fehlt');
           const detail = program ? program.notes : song?.notes;
           return (
@@ -215,4 +218,4 @@ export function PerformanceSetlist({ compact = false }: { compact?: boolean } = 
       </ol>
     </section>
   );
-}
+});

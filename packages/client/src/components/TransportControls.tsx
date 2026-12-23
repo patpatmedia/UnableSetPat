@@ -3,6 +3,7 @@
  * (quantisiert läuft automatisch; „Jetzt" feuert sofort). Große Touch-Ziele.
  */
 
+import { memo } from 'react';
 import { useAppStore, selectPlaybackMode, selectSongById } from '../store.js';
 import { send } from '../ws.js';
 import { stepSong } from '../navigation.js';
@@ -10,8 +11,8 @@ import { Button } from './ui.js';
 import { LoopBanner } from './LoopBanner.js';
 
 /** @param showLoop Loop-Banner hier zeigen (die Performance-Ansicht zeigt es weiter oben). */
-export function TransportControls({ showLoop = true }: { showLoop?: boolean } = {}) {
-  const transport = useAppStore((s) => s.transport);
+export const TransportControls = memo(function TransportControls({ showLoop = true }: { showLoop?: boolean } = {}) {
+  const isPlaying = useAppStore((s) => s.transport.isPlaying);
   const engine = useAppStore((s) => s.engine);
   const locked = useAppStore((s) => s.locked);
   const queuedSong = useAppStore((s) => selectSongById(s, s.engine.queued?.songId));
@@ -41,10 +42,10 @@ export function TransportControls({ showLoop = true }: { showLoop?: boolean } = 
       <div className="flex flex-wrap items-center gap-2">
         <Button
           testId="btn-play"
-          label={transport.isPlaying ? '❚❚ Läuft' : '▶ Play'}
+          label={isPlaying ? '❚❚ Läuft' : '▶ Play'}
           ariaLabel="Play"
           // Blau nur, solange wirklich etwas läuft
-          variant={transport.isPlaying ? 'accent' : 'default'}
+          variant={isPlaying ? 'accent' : 'default'}
           onClick={() => send({ type: 'command', command: { action: 'play' } })}
         />
         <Button
@@ -97,7 +98,7 @@ export function TransportControls({ showLoop = true }: { showLoop?: boolean } = 
               </span>
             </span>
             <div className="flex shrink-0 gap-1.5">
-              {transport.isPlaying && !engine.queued.atNextBar && (loopFull || engine.jumpMode !== 'quantized') ? (
+              {isPlaying && !engine.queued.atNextBar && (loopFull || engine.jumpMode !== 'quantized') ? (
                 <Button
                   testId="btn-jump-next-bar"
                   label="⤳ Takt"
@@ -138,4 +139,4 @@ export function TransportControls({ showLoop = true }: { showLoop?: boolean } = 
 
     </div>
   );
-}
+});

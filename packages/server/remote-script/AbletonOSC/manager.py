@@ -72,7 +72,7 @@ class Manager(ControlSurface):
 
     def init_api(self):
         def test_callback(params):
-            self.show_message("Received OSC OK")
+            # UnableSet: kein show_message beim 2-s-Heartbeat (spart UI-Neuzeichnen in Live)
             self.osc_server.send("/live/test", ("ok",))
         def reload_callback(params):
             self.reload_imports()
