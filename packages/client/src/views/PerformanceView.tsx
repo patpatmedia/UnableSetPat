@@ -4,7 +4,7 @@
  * Bewusst reduziert.
  */
 
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   afterwardsDue,
   afterwardsForEntry,
@@ -14,6 +14,8 @@ import {
   isSongEntry,
   sectionAtBeat,
   songBarBeat,
+  type SetlistEntry,
+  type Song,
 } from '@unableset/shared';
 import {
   resolveEntry,
@@ -102,11 +104,17 @@ function BeatFlash({ beat, isPlaying }: { beat: number; isPlaying: boolean }) {
   return (
     <span
       aria-hidden
-      className={`inline-block h-4 w-4 rounded-full transition-colors ${
+      // Ohne Farbübergang: der würde bei jedem Schlag viele Bilder zusätzlich zeichnen
+      className={`inline-block h-4 w-4 rounded-full ${
         isPlaying ? (flash ? (beat === 1 ? 'bg-stage-accent' : 'bg-stage-ok') : 'bg-stage-surface-2') : 'bg-stage-surface-2'
       }`}
     />
   );
+}
+
+/** Stabile Referenz, damit der Songbalken nicht bei jeder Positionsmeldung neu rendert. */
+function useResolvedEntry(songs: Song[], entry: SetlistEntry | undefined): Song | undefined {
+  return useMemo(() => (entry ? resolveEntry({ songs }, entry) : undefined), [songs, entry]);
 }
 
 export function PerformanceView() {
@@ -134,7 +142,7 @@ export function PerformanceView() {
   const currentSong = selectSongById(state, view.songId);
   const playingSong = selectSongById(state, transport.currentSongId);
   const currentEntry = activeSetlist?.entries.find((entry) => entry.entryId === view.entryId);
-  const resolvedCurrent = currentEntry ? resolveEntry(state, currentEntry) : undefined;
+  const resolvedCurrent = useResolvedEntry(state.songs, currentEntry);
   // Programmpunkt (Begrüßung, Predigt …): wird groß gezeigt, solange er „dran" ist
   const program = isProgramEntry(currentEntry) ? currentEntry : undefined;
   // Song, der als Programmpunkt markiert ist: spielt normal, Titelzeile und Notiz wie beim Programmpunkt

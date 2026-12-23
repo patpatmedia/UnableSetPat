@@ -5,11 +5,13 @@
  * Ansicht (`viewSectionId`), Ableton bleibt unberührt.
  */
 
+import { memo } from 'react';
 import type { Section, Song } from '@unableset/shared';
 import { selectPlaybackMode, useAppStore } from '../store.js';
 import { navigate } from '../navigation.js';
 
-export function SongProgress({
+/** memo + einzelne Werte aus dem Store: Positionsmeldungen bewegen nur den `Playhead`. */
+export const SongProgress = memo(function SongProgress({
   song,
   big = false,
   entryId,
@@ -22,16 +24,11 @@ export function SongProgress({
   /** Edit mode: section shown in the view (highlighted instead of the playing one). */
   viewSectionId?: string | undefined;
 }) {
-  const transport = useAppStore((s) => s.transport);
+  const currentSectionId = useAppStore((s) => s.transport.currentSectionId);
+  const queuedSectionId = useAppStore((s) => s.transport.queuedSectionId);
   const locked = useAppStore((s) => s.locked);
-  const engine = useAppStore((s) => s.engine);
+  const loopSectionId = useAppStore((s) => s.engine.loopSectionId);
   const editing = useAppStore((s) => selectPlaybackMode(s) === 'edit');
-  // Playhead only on the song that is actually playing (edit mode can show another one)
-  const showPlayhead = !editing || transport.currentSongId === song.id;
-
-  const progress = showPlayhead && song.lengthBeats > 0
-    ? Math.min(1, Math.max(0, (transport.positionBeats - song.startBeat) / song.lengthBeats))
-    : 0;
 
   const segments = song.sections.length > 0
     ? song.sections
@@ -42,9 +39,9 @@ export function SongProgress({
       <div className={`relative flex w-full overflow-hidden rounded-lg ${big ? 'h-16' : 'h-10'}`}>
         {segments.map((section) => {
           const width = song.lengthBeats > 0 ? (section.lengthBeats / song.lengthBeats) * 100 : 100;
-          const isCurrent = editing ? viewSectionId === section.id : transport.currentSectionId === section.id;
-          const isQueued = transport.queuedSectionId === section.id;
-          const isLooped = engine.loopSectionId === section.id;
+          const isCurrent = editing ? viewSectionId === section.id : currentSectionId === section.id;
+          const isQueued = queuedSectionId === section.id;
+          const isLooped = loopSectionId === section.id;
           return (
             <button
               key={section.id}
@@ -69,7 +66,7 @@ export function SongProgress({
               {isLooped ? (
                 <span
                   aria-hidden
-                  className="pointer-events-none absolute inset-0 animate-pulse rounded-sm ring-2 ring-inset ring-stage-ok bg-stage-ok/25"
+                  className="pointer-events-none absolute inset-0 animate-loop-pulse rounded-sm ring-2 ring-inset ring-stage-ok bg-stage-ok/25"
                 />
               ) : null}
               <span className="absolute inset-x-1 top-0.5 flex min-w-0 items-center gap-1">
@@ -97,21 +94,43 @@ export function SongProgress({
             </button>
           );
         })}
-        {/* Playhead — per transform (GPU-composited, kein Layout-Reflow bei 60 fps) */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 transition-transform duration-150 ease-linear"
-          style={{ transform: `translateX(${progress * 100}%)` }}
-        >
-          <div className="h-full w-0.5 bg-stage-text" />
-        </div>
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 origin-left bg-stage-accent/15 transition-transform duration-150 ease-linear"
-          style={{ transform: `scaleX(${progress})` }}
-        />
+        <Playhead song={song} />
       </div>
     </div>
+  );
+});
+
+/** So fein wird die Position gezeigt (0,05 % ≈ halber Pixel); dazwischen kein neues Bild. */
+const PROGRESS_STEPS = 2000;
+
+/**
+ * Bewusst ohne CSS-Transition: Die Linie wandert nur wenige Pixel pro Sekunde,
+ * ein dauernd laufender Übergang ließe den Browser trotzdem jedes Bild (60–120×/s)
+ * neu zusammensetzen.
+ */
+function Playhead({ song }: { song: Song }) {
+  const progress = useAppStore((s) => {
+    // Playhead only on the song that is actually playing (edit mode can show another one)
+    const shown = selectPlaybackMode(s) !== 'edit' || s.transport.currentSongId === song.id;
+    if (!shown || song.lengthBeats <= 0) return 0;
+    const exact = (s.transport.positionBeats - song.startBeat) / song.lengthBeats;
+    return Math.round(Math.min(1, Math.max(0, exact)) * PROGRESS_STEPS) / PROGRESS_STEPS;
+  });
+  return (
+    <>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{ transform: `translateX(${progress * 100}%)` }}
+      >
+        <div className="h-full w-0.5 bg-stage-text" />
+      </div>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 origin-left bg-stage-accent/15"
+        style={{ transform: `scaleX(${progress})` }}
+      />
+    </>
   );
 }
 
@@ -134,7 +153,7 @@ function LoopMark({ section, active, big }: { section: Section; active: boolean;
       }
       className={`flex shrink-0 items-center gap-0.5 rounded px-1 font-bold leading-none ${
         big ? 'text-base' : 'text-xs'
-      } ${active ? 'animate-pulse bg-stage-ok/25 text-stage-ok' : 'bg-stage-bg/40 text-stage-warn'}`}
+      } ${active ? 'animate-loop-pulse bg-stage-ok/25 text-stage-ok' : 'bg-stage-bg/40 text-stage-warn'}`}
     >
       ↻{label ? <span className="text-[10px]">{label}</span> : null}
       {full ? <span className="text-[9px]">FULL</span> : null}

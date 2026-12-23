@@ -47,6 +47,8 @@ export function SettingsView() {
   const setChordBars = useAppStore((s) => s.setChordBars);
   const chordAdaptiveZoom = useAppStore((s) => s.chordAdaptiveZoom);
   const setChordAdaptiveZoom = useAppStore((s) => s.setChordAdaptiveZoom);
+  const chordStripEco = useAppStore((s) => s.chordStripEco);
+  const setChordStripEco = useAppStore((s) => s.setChordStripEco);
   const chordNashvilleBadge = useAppStore((s) => s.chordNashvilleBadge);
   const setChordNashvilleBadge = useAppStore((s) => s.setChordNashvilleBadge);
   const setTtsEnabled = useAppStore((s) => s.setTtsEnabled);
@@ -198,6 +200,13 @@ export function SettingsView() {
           checked={chordAdaptiveZoom}
           disabled={!chordStrip}
           onChange={setChordAdaptiveZoom}
+        />
+        <Toggle
+          label="Akkord-Laufband: Strom sparen (30 statt 60 Bilder pro Sekunde, etwa halbe Last)"
+          testId="chord-strip-eco-toggle"
+          checked={chordStripEco}
+          disabled={!chordStrip}
+          onChange={setChordStripEco}
         />
         <Toggle
           label="Akkord-Laufband: Nashville-Nummern zusätzlich als Badge (aus der Tonart des Songs)"

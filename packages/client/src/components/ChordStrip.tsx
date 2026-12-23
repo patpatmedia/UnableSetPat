@@ -19,7 +19,7 @@
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  adaptiveChordPixelsPerBeat,
+  adaptiveChordZoom,
   buildChordStrip,
   chordStripBasePixelsPerBeat,
   chordChartForSong,
@@ -72,6 +72,22 @@ const ZOOM_STEP = 0.003;
 /** Dauer (ms) des Übergangs zwischen mitlaufendem und stehendem Band (Loop). */
 const LOOP_VIEW_MS = 350;
 
+/** Höchstens ~60 Bilder/s: 120-Hz-Displays (ProMotion) würden sonst doppelt so viel zeichnen. */
+const MIN_FRAME_MS = 12;
+/** „Strom sparen“: ~30 Bilder/s. */
+const MIN_FRAME_ECO_MS = 28;
+
+/** Auf ganze Geräte-Pixel: gleiche Stelle → gar kein neues Bild. */
+function snapToDevicePixel(px: number): number {
+  const ratio = window.devicePixelRatio || 1;
+  return Math.round(px * ratio) / ratio;
+}
+
+function moveTo(element: HTMLElement | null, x: number): void {
+  const transform = `translate3d(${snapToDevicePixel(x)}px, 0px, 0px)`;
+  if (element && element.style.transform !== transform) element.style.transform = transform;
+}
+
 export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFraction = 0.25, big = false, nashville = false, scale = 1 }: ChordStripProps) {
   const songs = useAppStore((s) => s.songs);
   const song = useAppStore(selectPlayingSong);
@@ -80,6 +96,7 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
   const engine = useAppStore((s) => s.engine);
   const chordBars = useAppStore((s) => s.chordBars);
   const adaptiveZoom = useAppStore((s) => s.chordAdaptiveZoom);
+  const minFrameMs = useAppStore((s) => s.chordStripEco) ? MIN_FRAME_ECO_MS : MIN_FRAME_MS;
   const nashvilleBadge = useAppStore((s) => s.chordNashvilleBadge) && !nashville;
   const reducedMotion = usePrefersReducedMotion();
   const isPlaying = useAppStore((s) => s.transport.isPlaying);
@@ -168,11 +185,10 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
     if (!strip) return undefined;
     // Groß (reine Akkord-Ansicht): höchstens 6 Takte, damit die großen Akkordnamen passen
     const basePixelsPerBeat = chordStripBasePixelsPerBeat(width, big ? Math.min(chordBars, 6) / scale : chordBars);
-    const zoomAt = (beat: number) =>
-      pixelsPerBeat ??
-      (adaptiveZoom
-        ? adaptiveChordPixelsPerBeat(strip, beat, basePixelsPerBeat, big ? { minChordPx: 190 * scale } : {})
-        : basePixelsPerBeat);
+    const adaptive = adaptiveZoom
+      ? adaptiveChordZoom(strip, basePixelsPerBeat, big ? { minChordPx: 190 * scale } : {})
+      : undefined;
+    const zoomAt = (beat: number) => pixelsPerBeat ?? adaptive?.(beat) ?? basePixelsPerBeat;
     // Im Loop ein fester Zoom für die ganze Section, sonst würde sie sich doch bewegen
     let loopZoom = 0;
     if (heldLoop) for (let beat = heldLoop.startBeat; beat < heldLoop.endBeat; beat++) loopZoom = Math.max(loopZoom, zoomAt(beat));
@@ -233,7 +249,15 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
       return undefined;
     }
     let frame = 0;
+    let drawnAt = -Infinity;
     const draw = (time?: number) => {
+      if (time !== undefined) {
+        if (time - drawnAt < minFrameMs) {
+          frame = requestAnimationFrame(draw);
+          return;
+        }
+        drawnAt = time;
+      }
       const beats = livePosition(time);
       const at = time ?? performance.now();
       const beat = beats - songStart;
@@ -246,14 +270,14 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
         setRenderedPosition(beats);
         setRenderedHold(held);
       } else {
-        if (band.current) band.current.style.transform = `translate3d(${-now.offset}px, 0, 0)`;
-        if (playhead.current) playhead.current.style.transform = `translate3d(${now.playheadX}px, 0, 0)`;
+        moveTo(band.current, -now.offset);
+        moveTo(playhead.current, now.playheadX);
       }
       frame = requestAnimationFrame(draw);
     };
     draw(); // noch vor dem Zeichnen, sonst ein Bild an alter Stelle
     return () => cancelAnimationFrame(frame);
-  }, [isPlaying, layoutAt, signature, renderedPixelsPerBeat, songStart, loopStart, loopEnd, reducedMotion]);
+  }, [isPlaying, layoutAt, signature, renderedPixelsPerBeat, songStart, loopStart, loopEnd, reducedMotion, minFrameMs]);
 
   // Im Stopp gilt der gerenderte Stand — auch wenn React ihn für unverändert hält,
   // weil nur die Frame-Schleife das Band bewegt hat

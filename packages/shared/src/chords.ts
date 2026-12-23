@@ -669,6 +669,18 @@ export function adaptiveChordPixelsPerBeat(
   basePixelsPerBeat: number,
   options: AdaptiveZoomOptions = {},
 ): number {
+  return adaptiveChordZoom(strip, basePixelsPerBeat, options)(stripBeat);
+}
+
+/**
+ * Same as `adaptiveChordPixelsPerBeat`, but analyses the strip once and returns
+ * a cheap function of the position — for callers that ask on every frame.
+ */
+export function adaptiveChordZoom(
+  strip: ChordStrip,
+  basePixelsPerBeat: number,
+  options: AdaptiveZoomOptions = {},
+): (stripBeat: number) => number {
   const minChordPx = options.minChordPx ?? 72;
   const maxFactor = options.maxFactor ?? 3;
   const floor = basePixelsPerBeat * Math.min(1, options.minFactor ?? 0.5);
@@ -707,18 +719,21 @@ export function adaptiveChordPixelsPerBeat(
     })
     .filter((chord) => chord.need > floor + EPSILON && chord.need <= basePixelsPerBeat + EPSILON);
 
-  const windowStart = stripBeat - behind;
-  const windowEnd = stripBeat + ahead;
-  let result = floor;
-  for (const region of [...passages, ...slow]) {
-    if (region.need <= result) continue;
-    // Distance of the region from the window (0 = overlaps it)
-    const distance = Math.max(0, windowStart - region.end, region.start - windowEnd);
-    if (distance >= ramp) continue;
-    const weight = 1 - distance / ramp;
-    result = Math.max(result, floor + (region.need - floor) * weight);
-  }
-  return result;
+  const regions = [...passages, ...slow];
+  return (stripBeat) => {
+    const windowStart = stripBeat - behind;
+    const windowEnd = stripBeat + ahead;
+    let result = floor;
+    for (const region of regions) {
+      if (region.need <= result) continue;
+      // Distance of the region from the window (0 = overlaps it)
+      const distance = Math.max(0, windowStart - region.end, region.start - windowEnd);
+      if (distance >= ramp) continue;
+      const weight = 1 - distance / ramp;
+      result = Math.max(result, floor + (region.need - floor) * weight);
+    }
+    return result;
+  };
 }
 
 // ---------------------------------------------------------------------------

@@ -20,6 +20,9 @@ useAppStore.subscribe((state, previous) => {
   if (state.transport !== previous.transport) clock.update(state.transport, state.transportAt);
 });
 
+/** Abfrage-Takt für `useLiveValue`; 25 ms Verzug sieht man an einem Zähler nicht. */
+const LIVE_VALUE_MS = 25;
+
 /** Aktuelle Position (Beats) für Code, der selbst pro Frame zeichnet. */
 export function livePosition(now = performance.now()): number {
   return clock.positionAt(now);
@@ -36,11 +39,9 @@ export function useLiveValue<T extends string | number>(derive: (positionBeats: 
 
   useEffect(() => {
     if (!isPlaying) return undefined;
-    let frame = requestAnimationFrame(function step(time) {
-      setValue(derive(livePosition(time)));
-      frame = requestAnimationFrame(step);
-    });
-    return () => cancelAnimationFrame(frame);
+    // Der Wert ist grob — dafür nicht bei jedem Bild (60–120×/s) rechnen
+    const timer = setInterval(() => setValue(derive(livePosition())), LIVE_VALUE_MS);
+    return () => clearInterval(timer);
   }, [isPlaying, derive]);
 
   return reported === null ? value : derive(reported);

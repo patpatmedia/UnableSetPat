@@ -15,6 +15,14 @@
   --color-stage-ok: #34d399;
   --color-stage-warn: #fbbf24;
   --color-stage-danger: #f87171;
+
+  /* Loop-Pulsieren in Stufen statt stufenlos: ein paar Bilder pro Sekunde statt 60–120 */
+  --animate-loop-pulse: loop-pulse 2s steps(6) infinite;
+  @keyframes loop-pulse {
+    50% {
+      opacity: 0.5;
+    }
+  }
 }
 
 html,

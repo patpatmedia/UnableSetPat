@@ -61,6 +61,7 @@ interface AppState {
   trackLabels: boolean;
   chordBars: number;
   chordAdaptiveZoom: boolean;
+  chordStripEco: boolean;
   chordNashvilleBadge: boolean;
   chordsOnlyNashville: boolean;
   chordsOnlyScale: number;
@@ -89,6 +90,7 @@ interface AppState {
   setTrackLabels(enabled: boolean): void;
   setChordBars(bars: number): void;
   setChordAdaptiveZoom(enabled: boolean): void;
+  setChordStripEco(enabled: boolean): void;
   setChordNashvilleBadge(enabled: boolean): void;
   setChordsOnlyNashville(enabled: boolean): void;
   setChordsOnlyScale(scale: number): void;
@@ -129,6 +131,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   trackLabels: prefs.trackLabels,
   chordBars: prefs.chordBars,
   chordAdaptiveZoom: prefs.chordAdaptiveZoom,
+  chordStripEco: prefs.chordStripEco,
   chordNashvilleBadge: prefs.chordNashvilleBadge,
   chordsOnlyNashville: prefs.chordsOnlyNashville,
   chordsOnlyScale: prefs.chordsOnlyScale,
@@ -268,6 +271,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ chordAdaptiveZoom });
     persistPrefs();
   },
+  setChordStripEco: (chordStripEco) => {
+    set({ chordStripEco });
+    persistPrefs();
+  },
   setChordNashvilleBadge: (chordNashvilleBadge) => {
     set({ chordNashvilleBadge });
     persistPrefs();
@@ -334,12 +341,12 @@ export function selectLoopedSection(state: AppState): Section | undefined {
   return undefined;
 }
 
-export function selectSongById(state: AppState, songId: string | undefined): Song | undefined {
+export function selectSongById(state: Pick<AppState, 'songs'>, songId: string | undefined): Song | undefined {
   return songId ? state.songs.find((song) => song.id === songId) : undefined;
 }
 
 /** Song eines Eintrags inkl. Overrides; Programmpunkte haben keinen Song. */
-export function resolveEntry(state: AppState, entry: SetlistEntry): Song | undefined {
+export function resolveEntry(state: Pick<AppState, 'songs'>, entry: SetlistEntry): Song | undefined {
   if (!isSongEntry(entry)) return undefined;
   const song = selectSongById(state, entry.songId);
   return song ? songWithOverrides(song, entry) : undefined;
@@ -417,6 +424,7 @@ function persistPrefs(): void {
     trackLabels,
     chordBars,
     chordAdaptiveZoom,
+    chordStripEco,
     chordNashvilleBadge,
     chordsOnlyNashville,
     chordsOnlyScale,
@@ -432,6 +440,7 @@ function persistPrefs(): void {
     trackLabels,
     chordBars,
     chordAdaptiveZoom,
+    chordStripEco,
     chordNashvilleBadge,
     chordsOnlyNashville,
     chordsOnlyScale,

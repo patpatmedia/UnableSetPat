@@ -33,6 +33,8 @@ export interface LocalPrefs {
   chordBars: number;
   /** Akkord-Laufband: bei schnellen Wechseln automatisch reinzoomen. */
   chordAdaptiveZoom: boolean;
+  /** Akkord-Laufband: halbe Bildrate (30/s), etwa halbe Last für Grafik und Prozessor. */
+  chordStripEco: boolean;
   /** Akkord-Laufband: Nashville-Nummer zusätzlich als kleines Badge. */
   chordNashvilleBadge: boolean;
   /** Reine Akkord-Ansicht: Nashville-Nummern statt Akkordnamen. */
@@ -64,6 +66,7 @@ export const DEFAULT_PREFS: LocalPrefs = {
   trackLabels: true,
   chordBars: 10,
   chordAdaptiveZoom: false,
+  chordStripEco: false,
   chordNashvilleBadge: false,
   chordsOnlyNashville: false,
   chordsOnlyScale: 1,
@@ -80,6 +83,7 @@ const BOOLEAN_KEYS = [
   'chordStrip',
   'trackLabels',
   'chordAdaptiveZoom',
+  'chordStripEco',
   'chordNashvilleBadge',
   'chordsOnlyNashville',
 ] as const satisfies readonly (keyof LocalPrefs)[];
