@@ -193,7 +193,7 @@ export function SettingsView() {
           />
         </label>
         <Toggle
-          label="Akkord-Laufband: adaptiver Zoom (bei schnellen Wechseln automatisch reinzoomen, danach wieder raus)"
+          label="Akkord-Laufband: adaptiver Zoom (bei schnellen Wechseln automatisch reinzoomen, danach wieder raus; die reine Akkord-Ansicht zoomt auch ohne diesen Schalter, wo Namen sonst nicht passen)"
           testId="chord-adaptive-zoom-toggle"
           checked={chordAdaptiveZoom}
           disabled={!chordStrip}

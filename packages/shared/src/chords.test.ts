@@ -427,6 +427,16 @@ describe('Akkord-Laufband: Zoom', () => {
     expect(adaptiveChordPixelsPerBeat(strip, 31, 20, { maxFactor: 10 })).toBe(144);
   });
 
+  it('Mindestbreite je Akkord: nur lange Namen zoomen rein', () => {
+    const bars = {
+      songEndBeat: 80,
+      items: [chord('kurz', 0, 2), { ...chord('lang', 60, 62), chord: 'Gsus4' }],
+    };
+    const options = { minFactor: 1, minChordPx: (item: { chord: string }) => item.chord.length * 20 };
+    expect(adaptiveChordPixelsPerBeat(bars, 1, 20, options)).toBe(20);
+    expect(adaptiveChordPixelsPerBeat(bars, 60, 20, options)).toBe(50);
+  });
+
   it('blendet weich ein: kein Sprung zwischen benachbarten Positionen', () => {
     let previous = adaptiveChordPixelsPerBeat(strip, 0, 20);
     for (let beat = 0; beat <= 48; beat += 0.25) {

@@ -634,8 +634,8 @@ export function chordStripBasePixelsPerBeat(width: number, bars: number, beatsPe
 }
 
 export interface AdaptiveZoomOptions {
-  /** Width a chord should get at least (px) — about one big chord symbol. */
-  minChordPx?: number;
+  /** Width a chord should get at least (px) — about one big chord symbol, or per chord. */
+  minChordPx?: number | ((chord: Extract<ChordStripItem, { kind: 'chord' }>) => number);
   /** Zoom in at most this factor over the base zoom. */
   maxFactor?: number;
   /** Zoom out down to this factor of the base zoom where chords change slowly. */
@@ -681,7 +681,8 @@ export function adaptiveChordZoom(
   basePixelsPerBeat: number,
   options: AdaptiveZoomOptions = {},
 ): (stripBeat: number) => number {
-  const minChordPx = options.minChordPx ?? 72;
+  const wanted = options.minChordPx ?? 72;
+  const minChordPx = typeof wanted === 'function' ? wanted : () => wanted;
   const maxFactor = options.maxFactor ?? 3;
   const floor = basePixelsPerBeat * Math.min(1, options.minFactor ?? 0.5);
   const ahead = options.lookAheadBeats ?? 8;
@@ -696,7 +697,7 @@ export function adaptiveChordZoom(
     .filter((item): item is Extract<ChordStripItem, { kind: 'chord' }> => item.kind === 'chord')
     .map((item) => {
       const length = item.endBeat - item.startBeat;
-      return { start: item.startBeat, end: item.endBeat, need: length > EPSILON ? Math.min(max, minChordPx / length) : 0 };
+      return { start: item.startBeat, end: item.endBeat, need: length > EPSILON ? Math.min(max, minChordPx(item) / length) : 0 };
     })
     .filter((chord) => chord.need > basePixelsPerBeat + EPSILON)
     .sort((a, b) => a.start - b.start);
@@ -715,7 +716,7 @@ export function adaptiveChordZoom(
     .filter((item): item is Extract<ChordStripItem, { kind: 'chord' }> => item.kind === 'chord')
     .map((item) => {
       const length = item.endBeat - item.startBeat;
-      return { start: item.startBeat, end: item.endBeat, need: length > EPSILON ? minChordPx / length : 0 };
+      return { start: item.startBeat, end: item.endBeat, need: length > EPSILON ? minChordPx(item) / length : 0 };
     })
     .filter((chord) => chord.need > floor + EPSILON && chord.need <= basePixelsPerBeat + EPSILON);
 

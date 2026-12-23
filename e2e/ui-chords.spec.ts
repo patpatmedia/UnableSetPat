@@ -118,6 +118,37 @@ test('Akkord-Ansicht passt auf dem iPhone auf einen Bildschirm; −/+ ändern di
     for (let i = 0; i < 10; i++) await page.getByTestId('chords-smaller').click();
   }
 });
+test.describe('Akkordnamen auf dem iPhone', () => {
+// Der Service Worker würde /api/chords selbst holen, an page.route vorbei
+test.use({ serviceWorkers: 'block' });
+test('Akkord-Ansicht schneidet auch lange Namen bei schnellen Wechseln nicht ab (quer und hochkant)', async ({ page }) => {
+  const names = ['Gsus4', 'B/D#', 'F#m7', 'C', 'A/C#', 'Bsus4', 'D', 'G#m7'];
+  await page.route('**/api/chords', async (route) => {
+    const body = await (await route.fetch()).json();
+    // Zwei Wechsel pro Takt durch den ganzen Song
+    for (const section of body.files[0].chart.sections) {
+      section.chords = Array.from({ length: section.lengthBeats / 2 }, (_, i) => ({ beat: i * 2, chord: names[i % names.length] }));
+    }
+    await route.fulfill({ json: body });
+  });
+  for (const [width, height] of [[844, 390], [667, 300], [390, 664]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?akkorde');
+    const boxes = page.locator('[data-testid="chord-strip-viewport"] [data-active]');
+    await expect(boxes.first()).toHaveText('Gsus4');
+    const clipped = () =>
+      boxes.evaluateAll((elements) =>
+        elements
+          .filter((el) => el.querySelector('span')!.getBoundingClientRect().right > el.getBoundingClientRect().right)
+          .map((el) => el.textContent),
+      );
+    await expect.poll(clipped).toEqual([]);
+    // Genug Vorschau: mindestens die nächsten zwei Akkorde sind ganz im Bild
+    const ends = await boxes.evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().right));
+    expect(ends.filter((right) => right <= width).length).toBeGreaterThanOrEqual(3);
+  }
+});
+});
 test('Vollbild-Knopf schaltet in App und Akkord-Ansicht um', async ({ page }) => {
   const active = () => page.evaluate(() => document.fullscreenElement !== null);
   for (const [url, width, height] of [['/', 1180, 820], ['/?akkorde', 1180, 820]] as const) {

@@ -60,9 +60,42 @@ export interface ChordStripProps {
 /** Anteil der Laufband-Höhe für die Akkord-Kästen (`big`); darüber stehen die Section-Namen. */
 const BIG_BOX_FRACTION = 0.61;
 
+/**
+ * `big`: In dieser Schriftgröße (px) soll jeder Akkordname mindestens passen —
+ * auf dem iPhone kleiner, damit auch die nächsten Akkorde zu sehen sind.
+ */
+function bigReadableFontPx(width: number): number {
+  return Math.min(48, Math.max(26, width * 0.035));
+}
+
+/** `big`: Lieber kleiner schreiben als abschneiden; darunter ist es nicht mehr lesbar. */
+const BIG_MIN_FONT_PX = 9;
+
+/** Schrift wie `font-bold` in der App (Tailwind-Standard). */
+const LABEL_FONT = 'ui-sans-serif, system-ui, sans-serif';
+const labelWidths = new Map<string, number>();
+let labelContext: CanvasRenderingContext2D | null | undefined;
+
+/** Echte Textbreite pro px Schriftgröße („Dm" ist je Zeichen viel breiter als „Gsus4"). */
+function labelWidthPerPx(text: string): number {
+  let result = labelWidths.get(text);
+  if (result === undefined) {
+    labelContext ??= document.createElement('canvas').getContext('2d');
+    if (labelContext) labelContext.font = `bold 100px ${LABEL_FONT}`;
+    const measured = labelContext ? labelContext.measureText(text).width / 100 : 0;
+    // Etwas Luft; ohne Canvas grob nach Zeichenzahl
+    result = measured > 0 ? measured * 1.03 : Math.max(1, text.length) * 0.8;
+    labelWidths.set(text, result);
+  }
+  return result;
+}
+
+/** Innenabstand und Rand eines Akkord-Kastens (px). */
+const BOX_PADDING_PX = 14;
+
 /** Schriftgröße (px), damit der Akkordname in die Breite passt — zwischen min und max. */
 function fittedFontPx(text: string, boxWidth: number, max: number, min: number): number {
-  const fit = (boxWidth - 14) / (Math.max(1, text.length) * 0.62);
+  const fit = (boxWidth - BOX_PADDING_PX) / labelWidthPerPx(text);
   return Math.max(min, Math.min(max, fit));
 }
 
@@ -182,9 +215,19 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
     if (!strip) return undefined;
     // Groß (reine Akkord-Ansicht): höchstens 6 Takte, damit die großen Akkordnamen passen
     const basePixelsPerBeat = chordStripBasePixelsPerBeat(width, big ? Math.min(chordBars, 6) / scale : chordBars);
+    // Groß auch ohne Einstellung adaptiv (auf dem Gerät gibt es keinen Schalter):
+    // nur dort näher heran, wo Akkordnamen sonst abgeschnitten oder winzig wären
+    const bigFontPx = bigReadableFontPx(width) * scale;
     const adaptive = adaptiveZoom
       ? adaptiveChordZoom(strip, basePixelsPerBeat, big ? { minChordPx: 190 * scale } : {})
-      : undefined;
+      : big
+        ? adaptiveChordZoom(strip, basePixelsPerBeat, {
+            minChordPx: ({ chord, musicalKey }) =>
+              labelWidthPerPx(nashville ? (nashvilleNumber(chord, musicalKey) ?? chord) : chord) * bigFontPx + BOX_PADDING_PX + 2,
+            minFactor: 1,
+            maxFactor: 4,
+          })
+        : undefined;
     const zoomAt = (beat: number) => pixelsPerBeat ?? adaptive?.(beat) ?? basePixelsPerBeat;
     // Im Loop ein fester Zoom für die ganze Section, sonst würde sie sich doch bewegen
     let loopZoom = 0;
@@ -228,7 +271,7 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
         signature: `${viewport.pixelsPerBeat}|${activeKey}|${visible[0]?.item.key}|${visible.at(-1)?.item.key}|${visible.length}`,
       };
     };
-  }, [strip, heldLoop, lastBeat, songStart, width, big, chordBars, scale, adaptiveZoom, pixelsPerBeat, playheadFraction, reducedMotion]);
+  }, [strip, heldLoop, lastBeat, songStart, width, big, chordBars, scale, adaptiveZoom, pixelsPerBeat, playheadFraction, reducedMotion, nashville]);
 
   const anchor = `${song?.id}:${stoppedPosition}`;
   const manualBeats = !isPlaying && manual.anchor === anchor ? manual.beats : 0;
@@ -406,7 +449,7 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
                   label,
                   boxWidth,
                   Math.min((width >= 640 ? 72 : 48) * scale, height * BIG_BOX_FRACTION * 0.7),
-                  Math.min(24, 24 * scale),
+                  BIG_MIN_FONT_PX,
                 )
               : fittedFontPx(label, boxWidth, width >= 640 ? 30 : 24, 14);
             return (
