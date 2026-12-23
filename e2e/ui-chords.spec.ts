@@ -385,6 +385,52 @@ test('Laufband im Loop: Section grün mit „Loop“, danach die echte nächste'
   await page.getByTestId('btn-stop').click();
 });
 
+test('Laufband im Loop: passt die Section nicht lesbar ins Bild, bleibt der Zoom groß und das Band scrollt mit', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => {
+    const prefs = JSON.parse(localStorage.getItem('unableset-prefs') ?? '{}');
+    localStorage.setItem('unableset-prefs', JSON.stringify({ ...prefs, chordAdaptiveZoom: true }));
+  });
+  await page.goto('/?akkorde');
+  await expect(page.getByTestId('chord-strip-viewport')).toBeVisible();
+  await page.evaluate(async () => {
+    const song = (await (await fetch('/api/state')).json()).songs[0];
+    const socket = new WebSocket(`ws://${location.host}/ws`);
+    await new Promise((resolve) => (socket.onopen = resolve));
+    socket.send(JSON.stringify({ type: 'loopSection', songId: song.id, sectionId: song.sections[0].id, enabled: true }));
+    socket.send(JSON.stringify({ type: 'command', command: { action: 'play' } }));
+    setTimeout(() => socket.close(), 500);
+  });
+  await expect(page.getByTestId('chord-strip-loop')).toHaveCount(1);
+  await page.waitForTimeout(800); // weicher Übergang
+  // Intro = 16 Beats, knapp 8 s: einmal ganz durch
+  const seen = await page.evaluate(
+    () =>
+      new Promise<{ narrowest: number; lineOutside: number; scrolled: number }>((resolve) => {
+        const viewport = document.querySelector('[data-testid="chord-strip-viewport"]')!;
+        const frame = viewport.getBoundingClientRect();
+        const lefts: number[] = [];
+        const result = { narrowest: Infinity, lineOutside: 0, scrolled: 0 };
+        const end = performance.now() + 9_000;
+        const step = (now: number) => {
+          const active = viewport.querySelector('[data-active="true"]')?.getBoundingClientRect();
+          if (active) result.narrowest = Math.min(result.narrowest, active.width);
+          const x = viewport.lastElementChild!.getBoundingClientRect().left;
+          if (x < frame.left || x > frame.right) result.lineOutside += 1;
+          const mark = viewport.querySelector('[data-testid="chord-strip-loop"]')?.getBoundingClientRect();
+          if (mark) lefts.push(mark.left);
+          if (now < end) requestAnimationFrame(step);
+          else resolve({ ...result, scrolled: Math.max(...lefts) - Math.min(...lefts) });
+        };
+        requestAnimationFrame(step);
+      }),
+  );
+  expect(seen.narrowest).toBeGreaterThan(90);
+  expect(seen.lineOutside).toBe(0);
+  expect(seen.scrolled).toBeGreaterThan(30);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/loop-lang.png` });
+});
+
 test('Stiller WLAN-Abriss: Gerät verbindet sich von selbst neu', async ({ page }) => {
   let connections = 0;
   await page.routeWebSocket(/\/ws$/, (ws) => {

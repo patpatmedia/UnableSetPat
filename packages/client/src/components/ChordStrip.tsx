@@ -12,7 +12,8 @@
  * the active chord, items entering/leaving, or the adaptive zoom.
  *
  * During a section loop the section is tinted green and labelled „Loop"; the
- * strip stands still with the whole section visible and only the line moves.
+ * strip stands still with the whole section visible and only the line moves —
+ * unless its chords would get too narrow to read; then it scrolls within the loop.
  *
  * Renders nothing when the current song has no chord file.
  */
@@ -29,6 +30,7 @@ import {
   currentChordItemKey,
   loopStripView,
   markLoopInStrip,
+  readablePixelsPerBeat,
   songWithOverrides,
   stripBeatAt,
   visibleChordStripItems,
@@ -97,6 +99,11 @@ const BOX_PADDING_PX = 14;
 function fittedFontPx(text: string, boxWidth: number, max: number, min: number): number {
   const fit = (boxWidth - BOX_PADDING_PX) / labelWidthPerPx(text);
   return Math.max(min, Math.min(max, fit));
+}
+
+/** Breite (px), ab der ein Akkordname in dieser Schriftgröße passt (Gegenstück zu `fittedFontPx`). */
+function widthForFont(text: string, fontPx: number): number {
+  return Math.max(1, text.length) * 0.62 * fontPx + 16;
 }
 
 /** Zoom-Änderungen darunter (0,3 %) sieht man nicht — dafür nicht neu rendern. */
@@ -232,6 +239,13 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
     // Im Loop ein fester Zoom für die ganze Section, sonst würde sie sich doch bewegen
     let loopZoom = 0;
     if (heldLoop) for (let beat = heldLoop.startBeat; beat < heldLoop.endBeat; beat++) loopZoom = Math.max(loopZoom, zoomAt(beat));
+    // Lange Loops nur so weit verkleinern, dass auch schnelle Wechsel lesbar bleiben
+    const readable = big ? { font: 40 * scale, width: 95 * scale } : { font: 18, width: 36 };
+    const loopMinZoom = heldLoop
+      ? readablePixelsPerBeat(strip, heldLoop, ({ chord, musicalKey }) =>
+          Math.max(readable.width, widthForFont(nashville ? (nashvilleNumber(chord, musicalKey) ?? chord) : chord, readable.font)),
+        )
+      : 0;
     return (positionBeats: number, manualBeats: number, hold: number, previousPixelsPerBeat?: number) => {
       const stripBeat = stripBeatAt({ startBeat: songStart }, positionBeats);
       // Reduced motion: move in whole beats instead of a continuous glide
@@ -242,7 +256,12 @@ export const ChordStrip = memo(function ChordStrip({ pixelsPerBeat, playheadFrac
       let wanted = zoomAt(scrollBeat);
       let fraction = playheadFraction;
       if (heldLoop && hold > 0 && width > 0) {
-        const view = loopStripView(playBeat, heldLoop, { width, pixelsPerBeat: loopZoom, playheadFraction });
+        const view = loopStripView(playBeat, heldLoop, {
+          width,
+          pixelsPerBeat: loopZoom,
+          playheadFraction,
+          minPixelsPerBeat: loopMinZoom,
+        });
         const eased = hold * hold * (3 - 2 * hold);
         wanted += (view.pixelsPerBeat - wanted) * eased;
         fraction += (view.playheadX / width - fraction) * eased;
