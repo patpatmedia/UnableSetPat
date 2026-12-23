@@ -273,7 +273,7 @@ export function PerformanceView() {
               {songAsProgram ? 'Programmpunkt' : editing ? 'Angezeigter Song' : 'Aktueller Song'}
               {canEditSong ? (
                 <span className="ml-3 rounded bg-stage-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-stage-accent">
-                  {editing ? 'BEARBEITEN · Ableton unverändert' : 'PROBEMODUS · Klick auf Text bearbeitet'}
+                  {editing ? 'BEARBEITEN · Ableton unverändert' : 'PROBEMODUS'}
                 </span>
               ) : null}
             </p>
