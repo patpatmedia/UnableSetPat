@@ -407,6 +407,29 @@ describe('HostApp (WebSocket-Roundtrip)', () => {
     expect(calls).toBe(2);
   });
 
+  it('versucht es erneut, wenn Live die Spuren beim Verbinden nicht liefert', async () => {
+    const bridge = new FakeBridge();
+    const app = createHostApp({ bridge, serverVersion: 'test', tracksRetryMs: 5 });
+    try {
+      const tracks = [{ index: 0, name: '1 Pad', volume: 0.85, mute: false, solo: false }];
+      let calls = 0;
+      bridge.refreshTracks = async () => {
+        calls += 1;
+        if (calls < 3) throw new Error('Timeout');
+        bridge.emit('tracks', tracks);
+        return tracks;
+      };
+      const status = { kind: 'osc' as const, remoteAddress: '127.0.0.1', remotePort: 11000 };
+      bridge.emit('status', { ...status, connected: false });
+      bridge.emit('status', { ...status, connected: true });
+      await expect.poll(() => app.store.getSnapshot().tracks).toEqual(tracks);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(calls).toBe(3); // danach ist Ruhe
+    } finally {
+      await app.close();
+    }
+  });
+
     it('ignoriert kaputte Frames, ohne die Verbindung zu beenden', async () => {
     const { port } = await setup();
     const client = await connectClient(port);

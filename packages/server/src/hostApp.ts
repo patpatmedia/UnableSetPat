@@ -64,6 +64,8 @@ export interface HostAppOptions {
   checkSetup?: () => string[];
   /** Abstand, in dem die Akkord-Spur im Stopp neu gelesen wird (0 = aus, Standard 4 s). */
   chordsPollMs?: number;
+  /** Abstand bis zum nächsten Versuch, wenn Live die Spuren nicht liefert (Default 3000). */
+  tracksRetryMs?: number;
   /** Abstand der Lebenszeichen-Prüfung für WS-Clients (Standard 10 s). */
   clientCheckMs?: number;
   log?: (message: string) => void;
@@ -225,13 +227,27 @@ export function createHostApp(options: HostAppOptions): HostApp {
   };
 
   let bridgeWasConnected = bridge.getStatus().connected;
+  // Antwortet Live beim Verbinden nicht rechtzeitig (z. B. Set lädt noch), so
+  // lange wiederholen, bis die Spuren da sind — sonst bliebe die Leiste leer.
+  let tracksRetry: NodeJS.Timeout | undefined;
+  let closing = false;
+  const loadTracks = () => {
+    clearTimeout(tracksRetry);
+    bridge.refreshTracks().catch((error: Error) => {
+      if (closing || !bridgeWasConnected) return;
+      log(`Spuren nicht lesbar, neuer Versuch folgt: ${error.message}`);
+      clearTimeout(tracksRetry);
+      tracksRetry = setTimeout(loadTracks, options.tracksRetryMs ?? 3000);
+    });
+  };
   bridge.on('status', (status) => {
     store.setBridgeStatus(withSetupWarnings(status));
     const justConnected = status.connected && !bridgeWasConnected;
     bridgeWasConnected = status.connected;
+    if (!status.connected) clearTimeout(tracksRetry);
     if (justConnected) {
       // Nach (Re)Connect Mixer-Zustand einmalig nachziehen (nicht erneut beim Version-Update)
-      bridge.refreshTracks().catch(() => undefined);
+      loadTracks();
     }
   });
   bridge.on('transport', (transport) => {
@@ -1037,6 +1053,8 @@ export function createHostApp(options: HostAppOptions): HostApp {
     engine,
     ready,
     close: async () => {
+      closing = true;
+      clearTimeout(tracksRetry);
       if (chordsTimer) clearInterval(chordsTimer);
       if (volumeTimer) clearTimeout(volumeTimer);
       clearInterval(clientCheck);
