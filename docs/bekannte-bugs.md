@@ -81,6 +81,25 @@ nachgestellt mit der Engine und einer Test-Bridge, **nicht** am echten Live.
 - **Lösung:** Pro Song ein fester Zoom, passend zum engsten Akkord. Nachteil:
   auf dem iPhone hochkant durchgehend etwas weniger Akkorde voraus.
 
+## Todo (noch nicht umsetzen)
+
+### Akkord-Ansicht soll die Länge der MIDI-Clips beachten
+
+- **Heute:** Ein Akkord gilt bis zum nächsten Akkord, höchstens bis zum Ende der
+  Section (`buildChordTimeline`). Das Clip-Ende wird ignoriert, eine Lücke
+  zwischen zwei Clips ist nicht zu sehen. Die Länge zählt nur an einer Stelle:
+  Reicht ein Clip über den Anfang einer Section ohne eigenen Akkord am Anfang,
+  beginnt sie mit ihm (`chordChartsFromLiveClips`).
+- **Ziel:** Endet ein Clip vor dem nächsten, dort eine Lücke zeigen (kein Akkord).
+- **Umsetzung:** optionale Länge pro Akkord im Chart, in `buildChordTimeline`,
+  `chordAtPosition` und beim hervorgehobenen Akkord berücksichtigen. Akkorde aus
+  JSON-Dateien haben keine Länge und gelten weiter bis zum nächsten.
+- **Zuerst prüfen:** AbletonOSC liefert `clip.length`. Bei Clips mit aktivem Loop
+  ist das vermutlich die Loop-Länge, nicht die gezogene Länge im Arrangement.
+  Dann stattdessen `end_time - start_time` lesen (neues Remote Script nötig).
+- **Achtung:** Zu kurz gezogene Clips im bestehenden Set würden dann als Lücken
+  auffallen. Kleine Lücken eventuell überbrücken.
+
 ## Am echten Live prüfen
 
 - **Verwirft Live einen übergebenen Locator-Sprung,** wenn danach die Position
