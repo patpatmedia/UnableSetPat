@@ -148,6 +148,11 @@ test('iPhone ohne Vollbild-API: Hinweis auf den Home-Bildschirm, Icon öffnet di
   const href = await page.locator('link[rel="manifest"]').getAttribute('href');
   const manifest = await (await page.request.get(href!)).json();
   expect(manifest.start_url).toBe('/?akkorde');
+  // iOS liest das Manifest aus dem ausgelieferten HTML, nicht aus dem per JavaScript geänderten DOM
+  const chordsHtml = await (await page.request.get('/?akkorde')).text();
+  expect(chordsHtml).toContain('href="/akkorde.webmanifest"');
+  expect(chordsHtml).not.toContain('href="/manifest.webmanifest"');
+  expect(await (await page.request.get('/')).text()).toContain('href="/manifest.webmanifest"');
 });
 test('Host-Anzeige bleibt bei 1- bis 3-stelliger Latenz gleich breit', async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });

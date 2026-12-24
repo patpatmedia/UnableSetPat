@@ -9,7 +9,9 @@ import './index.css';
 connectToHost();
 
 const chordsOnly = isChordsOnlyUrl(window.location.search);
-// „Zum Home-Bildschirm": Das Icon soll wieder die Akkord-Ansicht öffnen, nicht die volle App
+// „Zum Home-Bildschirm": Das Icon soll wieder die Akkord-Ansicht öffnen, nicht die volle App.
+// Der Host liefert das HTML schon mit dem richtigen Manifest aus (hostApp.ts, nötig für iOS);
+// der Tausch hier greift nur beim Vite-Dev-Server.
 if (chordsOnly) {
   document.querySelector('link[rel="manifest"]')?.setAttribute('href', '/akkorde.webmanifest');
 }

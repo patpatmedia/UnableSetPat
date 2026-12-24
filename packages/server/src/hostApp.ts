@@ -4,6 +4,7 @@
  */
 
 import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { readFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
@@ -43,6 +44,13 @@ import { CHORDS_SUBDIR, scanChordCharts } from './chords.js';
 import { GuideTrackController, guideSituation } from './guideTracks.js';
 import { ablaufSearchDirs, findAblaufCsvFiles, syncAblaufSetlists, writeAblaufCsv } from './ablaufImport.js';
 import { watch, type FSWatcher } from 'node:fs';
+
+/** Startseite für die reine Akkord-Ansicht: eigenes Manifest und eigener Name. */
+export function chordsOnlyHtml(html: string): string {
+  return html
+    .replace('/manifest.webmanifest', '/akkorde.webmanifest')
+    .replace(/<title>.*?<\/title>/, '<title>UnableSet Akkorde</title>');
+}
 
 export interface HostAppOptions {
   bridge: AbletonBridge;
@@ -978,7 +986,20 @@ export function createHostApp(options: HostAppOptions): HostApp {
     }
   });
   if (options.clientDistPath) {
-    app.use(express.static(options.clientDistPath));
+    const clientDistPath = options.clientDistPath;
+    // „Zum Home-Bildschirm" aus der Akkord-Ansicht (`/?akkorde`): iOS liest das
+    // Manifest aus dem ausgelieferten HTML. Ein Tausch per JavaScript kommt zu
+    // spät, das Icon öffnete sonst die volle App (start_url `/`).
+    app.get('/', (req, res, next) => {
+      if (!('akkorde' in req.query)) {
+        next();
+        return;
+      }
+      readFile(join(clientDistPath, 'index.html'), 'utf8')
+        .then((html) => res.set('Cache-Control', 'no-cache').type('html').send(chordsOnlyHtml(html)))
+        .catch(next);
+    });
+    app.use(express.static(clientDistPath));
   }
 
   const httpServer = createServer(app);
