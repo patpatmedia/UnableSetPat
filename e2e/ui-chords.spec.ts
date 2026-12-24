@@ -118,6 +118,37 @@ test('Akkord-Ansicht passt auf dem iPhone auf einen Bildschirm; −/+ ändern di
     for (let i = 0; i < 10; i++) await page.getByTestId('chords-smaller').click();
   }
 });
+test.describe('Akkordnamen auf dem iPhone', () => {
+// Der Service Worker würde /api/chords selbst holen, an page.route vorbei
+test.use({ serviceWorkers: 'block' });
+test('Akkord-Ansicht schneidet auch lange Namen bei schnellen Wechseln nicht ab (quer und hochkant)', async ({ page }) => {
+  const names = ['Gsus4', 'B/D#', 'F#m7', 'C', 'A/C#', 'Bsus4', 'D', 'G#m7'];
+  await page.route('**/api/chords', async (route) => {
+    const body = await (await route.fetch()).json();
+    // Zwei Wechsel pro Takt durch den ganzen Song
+    for (const section of body.files[0].chart.sections) {
+      section.chords = Array.from({ length: section.lengthBeats / 2 }, (_, i) => ({ beat: i * 2, chord: names[i % names.length] }));
+    }
+    await route.fulfill({ json: body });
+  });
+  for (const [width, height] of [[844, 390], [667, 300], [390, 664]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?akkorde');
+    const boxes = page.locator('[data-testid="chord-strip-viewport"] [data-active]');
+    await expect(boxes.first()).toHaveText('Gsus4');
+    const clipped = () =>
+      boxes.evaluateAll((elements) =>
+        elements
+          .filter((el) => el.querySelector('span')!.getBoundingClientRect().right > el.getBoundingClientRect().right)
+          .map((el) => el.textContent),
+      );
+    await expect.poll(clipped).toEqual([]);
+    // Genug Vorschau: mindestens die nächsten zwei Akkorde sind ganz im Bild
+    const ends = await boxes.evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().right));
+    expect(ends.filter((right) => right <= width).length).toBeGreaterThanOrEqual(3);
+  }
+});
+});
 test('Vollbild-Knopf schaltet in App und Akkord-Ansicht um', async ({ page }) => {
   const active = () => page.evaluate(() => document.fullscreenElement !== null);
   for (const [url, width, height] of [['/', 1180, 820], ['/?akkorde', 1180, 820]] as const) {
@@ -357,6 +388,52 @@ test('Laufband im Loop: Section grün mit „Loop“, danach die echte nächste'
   await expect(loops).toHaveCount(0);
   await expect(strip).toContainText('Verse 1');
   await page.getByTestId('btn-stop').click();
+});
+
+test('Laufband im Loop: passt die Section nicht lesbar ins Bild, bleibt der Zoom groß und das Band scrollt mit', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => {
+    const prefs = JSON.parse(localStorage.getItem('unableset-prefs') ?? '{}');
+    localStorage.setItem('unableset-prefs', JSON.stringify({ ...prefs, chordAdaptiveZoom: true }));
+  });
+  await page.goto('/?akkorde');
+  await expect(page.getByTestId('chord-strip-viewport')).toBeVisible();
+  await page.evaluate(async () => {
+    const song = (await (await fetch('/api/state')).json()).songs[0];
+    const socket = new WebSocket(`ws://${location.host}/ws`);
+    await new Promise((resolve) => (socket.onopen = resolve));
+    socket.send(JSON.stringify({ type: 'loopSection', songId: song.id, sectionId: song.sections[0].id, enabled: true }));
+    socket.send(JSON.stringify({ type: 'command', command: { action: 'play' } }));
+    setTimeout(() => socket.close(), 500);
+  });
+  await expect(page.getByTestId('chord-strip-loop')).toHaveCount(1);
+  await page.waitForTimeout(800); // weicher Übergang
+  // Intro = 16 Beats, knapp 8 s: einmal ganz durch
+  const seen = await page.evaluate(
+    () =>
+      new Promise<{ narrowest: number; lineOutside: number; scrolled: number }>((resolve) => {
+        const viewport = document.querySelector('[data-testid="chord-strip-viewport"]')!;
+        const frame = viewport.getBoundingClientRect();
+        const lefts: number[] = [];
+        const result = { narrowest: Infinity, lineOutside: 0, scrolled: 0 };
+        const end = performance.now() + 9_000;
+        const step = (now: number) => {
+          const active = viewport.querySelector('[data-active="true"]')?.getBoundingClientRect();
+          if (active) result.narrowest = Math.min(result.narrowest, active.width);
+          const x = viewport.lastElementChild!.getBoundingClientRect().left;
+          if (x < frame.left || x > frame.right) result.lineOutside += 1;
+          const mark = viewport.querySelector('[data-testid="chord-strip-loop"]')?.getBoundingClientRect();
+          if (mark) lefts.push(mark.left);
+          if (now < end) requestAnimationFrame(step);
+          else resolve({ ...result, scrolled: Math.max(...lefts) - Math.min(...lefts) });
+        };
+        requestAnimationFrame(step);
+      }),
+  );
+  expect(seen.narrowest).toBeGreaterThan(90);
+  expect(seen.lineOutside).toBe(0);
+  expect(seen.scrolled).toBeGreaterThan(30);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/loop-lang.png` });
 });
 
 test('Stiller WLAN-Abriss: Gerät verbindet sich von selbst neu', async ({ page }) => {

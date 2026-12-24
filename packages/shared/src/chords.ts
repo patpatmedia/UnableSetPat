@@ -523,20 +523,41 @@ export interface LoopStripView {
 
 /**
  * Ansicht im Loop: Die Section steht still und ist ganz zu sehen, nur die Linie
- * wandert. Kleiner gezoomt wird nur, wenn sie sonst nicht ins Bild passt.
+ * wandert. Kleiner gezoomt wird nur, wenn sie sonst nicht ins Bild passt, und
+ * nie unter `minPixelsPerBeat` (lesbare Akkorde, siehe `readablePixelsPerBeat`):
+ * dann scrollt sie innerhalb ihrer Grenzen mit.
  */
 export function loopStripView(
   stripBeat: number,
   loop: { startBeat: number; endBeat: number },
-  view: { width: number; pixelsPerBeat: number; playheadFraction: number },
+  view: { width: number; pixelsPerBeat: number; playheadFraction: number; minPixelsPerBeat?: number },
 ): LoopStripView {
   const fitting = (view.width - 2 * LOOP_VIEW_MARGIN_PX) / Math.max(EPSILON, loop.endBeat - loop.startBeat);
-  const pixelsPerBeat = Math.min(view.pixelsPerBeat, Math.max(fitting, LOOP_VIEW_MIN_PIXELS_PER_BEAT));
+  const pixelsPerBeat = Math.min(view.pixelsPerBeat, Math.max(fitting, view.minPixelsPerBeat ?? 0, LOOP_VIEW_MIN_PIXELS_PER_BEAT));
   const first = loop.startBeat * pixelsPerBeat - LOOP_VIEW_MARGIN_PX;
   const last = loop.endBeat * pixelsPerBeat + LOOP_VIEW_MARGIN_PX - view.width;
   const following = stripBeat * pixelsPerBeat - view.playheadFraction * view.width;
   const offset = Math.max(first, Math.min(last, following));
   return { pixelsPerBeat, playheadX: stripBeat * pixelsPerBeat - offset };
+}
+
+/**
+ * Zoom, ab dem jeder Akkord im Bereich so breit ist, wie `widthFor` (px) für ihn
+ * verlangt. Akkorde, die über den Rand ragen, zählen mit ihrer ganzen Länge.
+ */
+export function readablePixelsPerBeat(
+  strip: ChordStrip,
+  range: { startBeat: number; endBeat: number },
+  widthFor: (chord: Extract<ChordStripItem, { kind: 'chord' }>) => number,
+): number {
+  let result = 0;
+  for (const item of strip.items) {
+    if (item.kind !== 'chord' || item.songIndex !== 0) continue;
+    if (item.endBeat <= range.startBeat + EPSILON || item.startBeat >= range.endBeat - EPSILON) continue;
+    const length = item.endBeat - item.startBeat;
+    if (length > EPSILON) result = Math.max(result, widthFor(item) / length);
+  }
+  return result;
 }
 
 export interface PlacedChordStripItem {
@@ -634,8 +655,8 @@ export function chordStripBasePixelsPerBeat(width: number, bars: number, beatsPe
 }
 
 export interface AdaptiveZoomOptions {
-  /** Width a chord should get at least (px) — about one big chord symbol. */
-  minChordPx?: number;
+  /** Width a chord should get at least (px) — about one big chord symbol, or per chord. */
+  minChordPx?: number | ((chord: Extract<ChordStripItem, { kind: 'chord' }>) => number);
   /** Zoom in at most this factor over the base zoom. */
   maxFactor?: number;
   /** Zoom out down to this factor of the base zoom where chords change slowly. */
@@ -681,7 +702,8 @@ export function adaptiveChordZoom(
   basePixelsPerBeat: number,
   options: AdaptiveZoomOptions = {},
 ): (stripBeat: number) => number {
-  const minChordPx = options.minChordPx ?? 72;
+  const wanted = options.minChordPx ?? 72;
+  const minChordPx = typeof wanted === 'function' ? wanted : () => wanted;
   const maxFactor = options.maxFactor ?? 3;
   const floor = basePixelsPerBeat * Math.min(1, options.minFactor ?? 0.5);
   const ahead = options.lookAheadBeats ?? 8;
@@ -696,7 +718,7 @@ export function adaptiveChordZoom(
     .filter((item): item is Extract<ChordStripItem, { kind: 'chord' }> => item.kind === 'chord')
     .map((item) => {
       const length = item.endBeat - item.startBeat;
-      return { start: item.startBeat, end: item.endBeat, need: length > EPSILON ? Math.min(max, minChordPx / length) : 0 };
+      return { start: item.startBeat, end: item.endBeat, need: length > EPSILON ? Math.min(max, minChordPx(item) / length) : 0 };
     })
     .filter((chord) => chord.need > basePixelsPerBeat + EPSILON)
     .sort((a, b) => a.start - b.start);
@@ -715,7 +737,7 @@ export function adaptiveChordZoom(
     .filter((item): item is Extract<ChordStripItem, { kind: 'chord' }> => item.kind === 'chord')
     .map((item) => {
       const length = item.endBeat - item.startBeat;
-      return { start: item.startBeat, end: item.endBeat, need: length > EPSILON ? minChordPx / length : 0 };
+      return { start: item.startBeat, end: item.endBeat, need: length > EPSILON ? minChordPx(item) / length : 0 };
     })
     .filter((chord) => chord.need > floor + EPSILON && chord.need <= basePixelsPerBeat + EPSILON);
 

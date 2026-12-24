@@ -85,7 +85,16 @@ export class GuideTrackController {
   /** Zuletzt gesetzter Soll-Zustand je Spurname (Indizes verschieben sich, Namen nicht). */
   private readonly applied = new Map<string, boolean>();
 
+  /** Nach dem Wiedereinschalten einmal alles setzen (von Hand Geändertes ist hier unbekannt). */
+  private forceNext = false;
+
   constructor(private readonly setMute: (trackIndex: number, mute: boolean) => void) {}
+
+  /** Automatik aus: nichts mehr schalten, Stand vergessen. */
+  release(): void {
+    this.applied.clear();
+    this.forceNext = true;
+  }
 
   /** Gibt die geschalteten Spuren zurück (für Log/Tests). */
   update(tracks: readonly TrackInfo[], situation: GuideSituation): { name: string; mute: boolean }[] {
@@ -101,10 +110,11 @@ export class GuideTrackController {
       this.applied.set(track.name, mute);
       // Beim ersten Blick nur schalten, wenn Live anders steht; danach bei
       // jedem Wechsel (die Spurliste kann veraltet sein)
-      if (previous === undefined && track.mute === mute) continue;
+      if (previous === undefined && track.mute === mute && !this.forceNext) continue;
       this.setMute(track.index, mute);
       changed.push({ name: track.name, mute });
     }
+    this.forceNext = false;
     for (const name of [...this.applied.keys()]) if (!seen.has(name)) this.applied.delete(name);
     return changed;
   }

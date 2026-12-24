@@ -963,6 +963,141 @@ describe('SetlistEngine', () => {
     });
   });
 
+  describe('Sprung nur einmal, Loop zurück, kein Ruckler', () => {
+    /** Wie die echte Bridge: setSongPosition meldet die Position sofort zurück. */
+    function reportPositionAtOnce(): void {
+      const original = bridge.setSongPosition.bind(bridge);
+      bridge.setSongPosition = (beats: number) => {
+        original(beats);
+        engine.handleTransportTick(bridge.getTransport());
+      };
+    }
+
+    function withLocators(): void {
+      bridge.transport.launchQuantization = 4;
+      bridge.cuePoints = [
+        { name: 'A', timeBeats: 0, index: 0 },
+        { name: 'B', timeBeats: 32, index: 1 },
+        { name: 'C', timeBeats: 80, index: 2 },
+      ];
+    }
+
+    it('„Jetzt" direkt nach dem Cuen: Host springt, Live bekommt den Sprung nicht zusätzlich', () => {
+      reportPositionAtOnce();
+      withLocators();
+      tick(9);
+      tick(9.2);
+      engine.queue('c', 'e-c');
+      bridge.actions = [];
+      engine.jumpNow();
+      tick(80.2);
+      tick(80.4);
+      expect(bridge.actions).toEqual(['pos:80']);
+      expect(engine.getState().queued).toBeUndefined();
+      expect(engine.getState().currentEntryId).toBe('e-c');
+    });
+
+    it('„Jetzt", wenn der Sprung schon bei Live liegt: nur Lives Sprung, kein zweiter', () => {
+      reportPositionAtOnce();
+      withLocators();
+      tick(9);
+      engine.queue('c', 'e-c');
+      tick(9.2); // an Live übergeben
+      expect(bridge.actions).toContain('jump:2');
+      bridge.actions = [];
+      engine.jumpNow();
+      expect(engine.getState().queued?.atNextBar).toBe(true);
+      tick(11.9);
+      tick(80.1); // Live springt an der Taktgrenze
+      tick(80.3);
+      expect(bridge.actions).toEqual([]);
+      expect(engine.getState().queued).toBeUndefined();
+      expect(engine.getState().currentEntryId).toBe('e-c');
+    });
+
+    it('Sprung kurz vor dem Loop-Ende verworfen: der Loop kommt zurück und zählt weiter', () => {
+      const loopSong = makeSong('l', 0, 32, {
+        sections: [
+          { ...makeSection('l#0', 0, 16), loop: { enabled: false, count: 3, mode: 'standard' } },
+          makeSection('l#1', 16, 16),
+        ],
+      });
+      engine.setSongs([loopSong, songC]);
+      engine.setJumpMode('endOfSection');
+      tick(1);
+      tick(15.9);
+      tick(0.1); // 1. Umlauf
+      engine.queue('c');
+      tick(13);
+      expect(engine.getState().loopSectionId).toBeUndefined();
+      bridge.actions = [];
+      engine.clearQueue();
+      expect(bridge.actions).toEqual(['loop:0:16:true']);
+      expect(engine.getState().loopSectionId).toBe('l#0');
+      tick(15.9);
+      tick(0.1); // 2. Umlauf: letzter von drei Durchläufen
+      expect(engine.getState().loopSectionId).toBeUndefined();
+    });
+
+    it('„Loop beenden" gilt auch nach einem verworfenen Sprung', () => {
+      const loopSong = makeSong('l', 0, 32, {
+        sections: [
+          { ...makeSection('l#0', 0, 16), loop: { enabled: false, count: 'infinite', mode: 'standard' } },
+          makeSection('l#1', 16, 16),
+        ],
+      });
+      engine.setSongs([loopSong, songC]);
+      engine.setJumpMode('endOfSection');
+      tick(1);
+      engine.queue('c');
+      tick(13);
+      engine.loopSection('l', 'l#0', false);
+      engine.clearQueue();
+      tick(13.2);
+      expect(engine.getState().loopSectionId).toBeUndefined();
+    });
+
+    it('gecuet ist die ohnehin nächste Section: läuft durch, ohne die Position neu zu setzen', () => {
+      engine.setJumpMode('endOfSection');
+      tick(12);
+      tick(12.2);
+      engine.queue('a', 'e-a', 'a#1');
+      bridge.actions = [];
+      playTo(16);
+      expect(engine.getState().queued?.sectionId).toBe('a#1');
+      tick(16.1);
+      expect(bridge.actions).toEqual([]);
+      expect(engine.getState().queued).toBeUndefined();
+    });
+
+    it('gecuet ist der direkt anschließende Song: läuft durch, STOP davor greift nicht', () => {
+      engine.setSongs([{ ...songA, stopAfter: true }, songB, songC]);
+      engine.setJumpMode('endOfSong');
+      tick(31);
+      tick(31.2);
+      engine.queue('b', 'e-b');
+      bridge.actions = [];
+      tick(31.9);
+      tick(32.1);
+      tick(32.3);
+      expect(bridge.actions).toEqual([]);
+      expect(engine.getState().currentEntryId).toBe('e-b');
+    });
+
+    it('nächste Section aus einem Loop heraus: Loop wird gelöst, dann läuft es durch', () => {
+      engine.setJumpMode('endOfSection');
+      tick(1);
+      engine.loopSection('a', 'a#0', true);
+      engine.queue('a', 'e-a', 'a#1');
+      bridge.actions = [];
+      tick(13);
+      tick(15.9);
+      tick(16.1);
+      expect(bridge.actions).toEqual(['loopEnabled:false']);
+      expect(engine.getState().queued).toBeUndefined();
+    });
+  });
+
   describe('Gespielt zurücksetzen', () => {
     it('löscht alle Markierungen auf einmal', () => {
       engine.markPlayed('e-a', true);

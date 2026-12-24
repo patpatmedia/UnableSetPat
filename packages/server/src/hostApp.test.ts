@@ -120,6 +120,28 @@ describe('HostApp (WebSocket-Roundtrip)', () => {
     expect(bridge.actions).not.toContain('mute:13:true');
   });
 
+  it('Guide-Spuren: Automatik abschaltbar, danach setzt sie den Soll-Zustand wieder', async () => {
+    const { port, bridge } = await setup();
+    const client = await connectClient(port);
+    clients.push(client.socket);
+    const setAuto = async (enabled: boolean) => {
+      client.socket.send(serializeMessage({ type: 'setGuideAutoMute', enabled }));
+      await client.next((m) => m.type === 'engine' && m.engine.guideAutoMute === enabled);
+    };
+    expect(app!.engine.getState().guideAutoMute).toBe(true); // Standard: an
+
+    await setAuto(false);
+    bridge.tracks = [
+      { index: 13, name: 'CUES +GUIDE', volume: 0.8, mute: false, solo: false },
+      { index: 14, name: 'CUES +GUIDELOOP', volume: 0.8, mute: false, solo: false },
+    ];
+    await bridge.refreshTracks();
+    expect(bridge.actions.filter((a) => a.startsWith('mute:'))).toEqual([]);
+
+    await setAuto(true);
+    expect(bridge.actions.filter((a) => a.startsWith('mute:'))).toEqual(['mute:13:false', 'mute:14:true']);
+  });
+
   it('liefert direkt nach Connect einen vollen Snapshot', async () => {
     const { port } = await setup();
     const client = await connectClient(port);

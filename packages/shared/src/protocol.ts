@@ -57,6 +57,7 @@ export type ClientMessage =
   | { type: 'setSafeMode'; enabled: boolean }
   | { type: 'setPreRoll'; bars: number }
   | { type: 'setPreRollOnlyFromStop'; enabled: boolean }
+  | { type: 'setGuideAutoMute'; enabled: boolean }
   | { type: 'setHidePlayed'; enabled: boolean }
   | { type: 'setHiddenViews'; views: string[] }
   | { type: 'markPlayed'; entryId: string; played: boolean }
@@ -143,6 +144,7 @@ const CLIENT_MESSAGE_TYPES = new Set([
   'setSafeMode',
   'setPreRoll',
   'setPreRollOnlyFromStop',
+  'setGuideAutoMute',
   'setHidePlayed',
   'setHiddenViews',
   'markPlayed',

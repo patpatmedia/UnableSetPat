@@ -142,6 +142,13 @@ export function SettingsView() {
           disabled={locked}
           onChange={(checked) => send({ type: 'setPreRollOnlyFromStop', enabled: checked })}
         />
+        <Toggle
+          label="Guide-Spuren automatisch stumm schalten (+GUIDE, +LOOPGUIDE, +JUMPGUIDE) – aus: UnableSet lässt ihre Mutes in Ableton, wie sie sind"
+          testId="guide-auto-mute-toggle"
+          checked={engine.guideAutoMute}
+          disabled={locked}
+          onChange={(checked) => send({ type: 'setGuideAutoMute', enabled: checked })}
+        />
       </Card>
 
       <Card title="Dieses Gerät">
@@ -193,7 +200,7 @@ export function SettingsView() {
           />
         </label>
         <Toggle
-          label="Akkord-Laufband: adaptiver Zoom (bei schnellen Wechseln automatisch reinzoomen, danach wieder raus)"
+          label="Akkord-Laufband: adaptiver Zoom (bei schnellen Wechseln automatisch reinzoomen, danach wieder raus; die reine Akkord-Ansicht zoomt auch ohne diesen Schalter, wo Namen sonst nicht passen)"
           testId="chord-adaptive-zoom-toggle"
           checked={chordAdaptiveZoom}
           disabled={!chordStrip}

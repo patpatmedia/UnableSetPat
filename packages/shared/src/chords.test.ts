@@ -13,6 +13,7 @@ import {
   loopStripView,
   markLoopInStrip,
   parseChordChart,
+  readablePixelsPerBeat,
   stripBeatAt,
   visibleChordStripItems,
   type ChordChart,
@@ -393,6 +394,30 @@ describe('loopStripView', () => {
     expect(edges(100, long, 400, 40).playheadX).toBe(100);
     expect(edges(200, long, 400, 40).right).toBeCloseTo(388);
   });
+
+  it('lange Section mit schnellen Wechseln bleibt groß genug und scrollt mit', () => {
+    const long = { startBeat: 0, endBeat: 64 };
+    const view = { width: 400, pixelsPerBeat: 60, playheadFraction: 0.25, minPixelsPerBeat: 40 };
+    expect(loopStripView(0, long, view)).toEqual({ pixelsPerBeat: 40, playheadX: 12 });
+    expect(loopStripView(32, long, view)).toEqual({ pixelsPerBeat: 40, playheadX: 100 });
+    expect(loopStripView(64, long, view)).toEqual({ pixelsPerBeat: 40, playheadX: 388 });
+    // Nie größer als außerhalb des Loops
+    expect(loopStripView(32, long, { ...view, minPixelsPerBeat: 90 }).pixelsPerBeat).toBe(60);
+    // Passt sie lesbar ins Bild, bleibt sie ganz stehen
+    expect(loopStripView(32, long, { ...view, minPixelsPerBeat: 5 }).pixelsPerBeat).toBe(8);
+  });
+
+  it('readablePixelsPerBeat: der engste Akkord im Loop zählt, andere nicht', () => {
+    const chord = (key: string, startBeat: number, endBeat: number, songIndex: 0 | 1 = 0) =>
+      ({ kind: 'chord', key, chord: 'C', startBeat, endBeat, songIndex }) as const;
+    const strip = {
+      songEndBeat: 24,
+      items: [chord('a', 0, 0.5), chord('b', 8, 12), chord('c', 12, 13), chord('d', 13, 24), chord('n', 14, 14.25, 1)],
+    };
+    expect(readablePixelsPerBeat(strip, loop, () => 40)).toBe(40);
+    expect(readablePixelsPerBeat(strip, { startBeat: 13, endBeat: 24 }, () => 44)).toBe(4);
+    expect(readablePixelsPerBeat(strip, { startBeat: 30, endBeat: 40 }, () => 40)).toBe(0);
+  });
 });
 
 describe('Akkord-Laufband: Zoom', () => {
@@ -425,6 +450,16 @@ describe('Akkord-Laufband: Zoom', () => {
   it('zoomt bei schnellen Wechseln rein, höchstens maxFactor', () => {
     expect(adaptiveChordPixelsPerBeat(strip, 31, 20)).toBe(60);
     expect(adaptiveChordPixelsPerBeat(strip, 31, 20, { maxFactor: 10 })).toBe(144);
+  });
+
+  it('Mindestbreite je Akkord: nur lange Namen zoomen rein', () => {
+    const bars = {
+      songEndBeat: 80,
+      items: [chord('kurz', 0, 2), { ...chord('lang', 60, 62), chord: 'Gsus4' }],
+    };
+    const options = { minFactor: 1, minChordPx: (item: { chord: string }) => item.chord.length * 20 };
+    expect(adaptiveChordPixelsPerBeat(bars, 1, 20, options)).toBe(20);
+    expect(adaptiveChordPixelsPerBeat(bars, 60, 20, options)).toBe(50);
   });
 
   it('blendet weich ein: kein Sprung zwischen benachbarten Positionen', () => {

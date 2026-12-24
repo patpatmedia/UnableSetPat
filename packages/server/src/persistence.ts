@@ -18,6 +18,7 @@ export interface PersistedSettings {
   safeMode: boolean;
   preRollBars: number;
   preRollOnlyFromStop?: boolean;
+  guideAutoMute?: boolean;
   hidePlayed: boolean;
   /** Deaktivierte Tabs (für alle Geräte). */
   hiddenViews: string[];

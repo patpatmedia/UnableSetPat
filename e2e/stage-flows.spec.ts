@@ -412,6 +412,51 @@ test('Probemodus Bearbeiten: woanders hinspringen und Notizen schreiben, ohne Ab
   await page.getByTestId('rehearsal-toggle').uncheck();
 });
 
+test('Probemodus Bearbeiten im Setlist-Tab: Tippen zeigt nur an, ohne in Ableton zu cuen', async ({ page }) => {
+  const sent: string[] = [];
+  page.on('websocket', (ws) => {
+    ws.on('framesent', (frame) => sent.push(String(frame.payload)));
+  });
+  await page.goto('/');
+  await page.getByTestId('btn-stop').click();
+  await page.getByTestId('tab-setlist').click();
+  await page.getByTestId('setlist-select').selectOption({ label: 'Alle Songs' });
+  await page.getByTestId('entry-queue-0').click(); // Neonlicht
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').check();
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Neonlicht/);
+  await page.getByTestId('tab-setlist').click();
+
+  // Umbau-Modus offen lassen: Im Modus „Bearbeiten" muss er verschwinden
+  await page.getByTestId('setlist-edit-toggle').click();
+  await expect(page.getByTestId('entry-up-0')).toBeVisible();
+  await page.getByTestId('rehearsal-mode-edit').click();
+  await expect(page.getByTestId('setlist-view-only-hint')).toBeVisible();
+  await expect(page.getByTestId('entry-up-0')).toHaveCount(0);
+  await expect(page.getByTestId('setlist-edit-toggle')).toBeDisabled();
+  await expect(page.getByTestId('setlist-select')).toBeDisabled();
+
+  const before = sent.length;
+  await page.getByTestId('entry-queue-1').click(); // Sturmfahrt
+  await expect(page.getByTestId('entry-1').getByTestId('setlist-entry-viewed')).toBeVisible();
+  await expect(page.getByTestId('setlist-entry-viewed')).toHaveCount(1);
+  expect(sent.slice(before).filter((payload) => /"(queue|selectEntry)"/.test(payload))).toEqual([]);
+
+  // Die Performance-Ansicht zeigt den gewählten Song, zurück auf Live wieder die Playback-Position
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Sturmfahrt/);
+  await page.getByTestId('tab-setlist').click();
+  await page.getByTestId('rehearsal-mode-live').click();
+  await expect(page.getByTestId('setlist-entry-viewed')).toHaveCount(0);
+  await page.getByTestId('setlist-edit-toggle').click();
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Neonlicht/);
+
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').uncheck();
+});
+
 test('Probemodus Live: Section-Notiz landet in der Section, in der der Editor geöffnet wurde', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('btn-stop').click();
@@ -442,43 +487,30 @@ test('Probemodus Live: Section-Notiz landet in der Section, in der der Editor ge
   await page.getByTestId('rehearsal-toggle').uncheck();
 });
 
-test('Probemodus: ⟳ in der Performance-Ansicht sendet refreshLocators', async ({ page }) => {
+test('Setlist-Tab: „Locators neu laden" sendet refreshLocators, auch im Modus „Bearbeiten"', async ({ page }) => {
   const sent: string[] = [];
   page.on('websocket', (ws) => {
     ws.on('framesent', (frame) => sent.push(String(frame.payload)));
   });
+  const refreshes = () => sent.filter((payload) => payload.includes('"refreshLocators"')).length;
   await page.goto('/');
-  await page.getByTestId('tab-performance').click();
-
-  // Ohne Probemodus kein Button
-  await expect(page.getByTestId('performance-refresh-locators')).toHaveCount(0);
-
   await page.getByTestId('tab-settings').click();
   await page.getByTestId('rehearsal-toggle').check();
-  await page.getByTestId('tab-performance').click();
+  await page.getByTestId('tab-setlist').click();
 
-  const button = page.getByTestId('performance-refresh-locators');
-  await expect(button).toBeVisible();
-  await expect(button).toHaveAttribute('aria-label', 'Locators neu laden');
-
-  const before = sent.length;
+  // Nur ein Button: neben Live/Bearbeiten gibt es keinen zweiten
+  const button = page.getByRole('button', { name: 'Locators neu laden' });
+  await expect(button).toHaveCount(1);
   await button.click();
-  await expect
-    .poll(() => sent.slice(before).filter((payload) => payload.includes('"refreshLocators"')).length)
-    .toBe(1);
+  await expect.poll(refreshes).toBe(1);
 
   // Auch im Bearbeiten-Modus geht der Refresh raus (nur Lesen)
   await page.getByTestId('rehearsal-mode-edit').click();
-  await expect(page.getByTestId('rehearsal-edit-hint')).toBeVisible();
-  const beforeEdit = sent.length;
+  await expect(page.getByTestId('setlist-view-only-hint')).toBeVisible();
   await button.click();
-  await expect
-    .poll(() => sent.slice(beforeEdit).filter((payload) => payload.includes('"refreshLocators"')).length)
-    .toBe(1);
+  await expect.poll(refreshes).toBe(2);
   await page.getByTestId('rehearsal-mode-live').click();
 
   await page.getByTestId('tab-settings').click();
   await page.getByTestId('rehearsal-toggle').uncheck();
-  await page.getByTestId('tab-performance').click();
-  await expect(page.getByTestId('performance-refresh-locators')).toHaveCount(0);
 });

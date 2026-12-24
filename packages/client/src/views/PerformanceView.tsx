@@ -465,7 +465,7 @@ export function PerformanceView() {
   );
 }
 
-/** Hinweis über der Song-Karte im Bearbeiten-Modus (Schalter und ⟳ sitzen im App-Kopf). */
+/** Hinweis über der Song-Karte im Bearbeiten-Modus (der Schalter sitzt im App-Kopf). */
 function RehearsalBar({ mode }: { mode: PlaybackMode }) {
   if (mode !== 'edit') return null;
   return (
