@@ -1,6 +1,6 @@
-# Bekannte Bugs: Playback und Loops
+# Bekannte Bugs: Playback, Loops und Akkord-Ansicht
 
-Stand: 23.12.2026. Gefunden bei der Durchsicht von `setlistEngine.ts`,
+Stand: 24.12.2026. Playback und Loops (1–7): Gefunden bei der Durchsicht von `setlistEngine.ts`,
 nachgestellt mit der Engine und einer Test-Bridge, **nicht** am echten Live.
 
 ## Offen
@@ -60,6 +60,26 @@ nachgestellt mit der Engine und einer Test-Bridge, **nicht** am echten Live.
   Setlist ein anderer folgt. Play startet trotzdem den richtigen Song.
 - **Lösung:** Im Stopp bei geparktem Ziel den Eintrag nicht nach der Position
   nachziehen.
+
+### 8. Akkord-Laufband ruckelt am Songanfang hin und her
+
+- **Aufgefallen:** 24.12.2026 bei `06.1_Macht hoch die Tür 1`. Gerät und
+  Ansicht sind noch nicht bestätigt.
+- **Wahrscheinliche Ursache:** der automatische Zoom (`adaptiveChordZoom`). Der
+  Song beginnt mit 6 Beats ohne Akkorde, danach wechseln sie alle 3 Beats. Beim
+  Heranzoomen rutschen weiter entfernte Akkorde kurz nach rechts, während die
+  vorderen nach links laufen.
+- **Gemessen** (reine Akkord-Ansicht, Simulator mit den echten Songdaten):
+  iPhone hochkant betroffen, schmalste Kästen 47 → 74 px in 4 s, ab etwa
+  Sekunde 13 zurück auf 50 px. iPhone quer und iPad: Zoom konstant, kein
+  Ruckeln. Die Meldungen aus Live waren nach dem Songstart 27 s lang sauber
+  (am Mac mitgelesen, nicht über WLAN).
+- **Offen:** Tritt es in der reinen Akkord-Ansicht auf dem iPad auf, passt die
+  Erklärung nicht. In der Performance-Ansicht ändert sich der Zoom laut
+  Rechnung auch dort, wenn der adaptive Zoom an ist.
+- **Bis dahin:** iPhone quer halten bzw. den adaptiven Zoom ausschalten.
+- **Lösung:** Pro Song ein fester Zoom, passend zum engsten Akkord. Nachteil:
+  auf dem iPhone hochkant durchgehend etwas weniger Akkorde voraus.
 
 ## Am echten Live prüfen
 
