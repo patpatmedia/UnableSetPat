@@ -67,7 +67,7 @@ const BIG_BOX_FRACTION = 0.61;
  * auf dem iPhone kleiner, damit auch die nächsten Akkorde zu sehen sind.
  */
 function bigReadableFontPx(width: number): number {
-  return Math.min(48, Math.max(26, width * 0.035));
+  return Math.min(48, Math.max(24, width * 0.035));
 }
 
 /** `big`: Lieber kleiner schreiben als abschneiden; darunter ist es nicht mehr lesbar. */
