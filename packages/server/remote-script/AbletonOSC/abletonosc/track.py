@@ -117,6 +117,13 @@ class TrackHandler(AbletonOSCHandler):
         # UnableSet: Akkord-Spur – leeren MIDI-Clip im Arrangement anlegen und benennen
         # (Clip-Name = Akkord). Live 12: Track.create_midi_clip; sonst über einen
         # freien Session-Slot und duplicate_clip_to_arrangement.
+        # Ohne Clip-Loop: So laesst sich der Clip im Arrangement frei laenger ziehen.
+        def disable_clip_loop(clip):
+            try:
+                clip.looping = False
+            except Exception as error:
+                self.logger.warning("Clip-Loop nicht abschaltbar: %s" % error)
+
         def track_create_arrangement_midi_clip(track, params: Tuple[Any]):
             start_time = float(params[0])
             length = float(params[1])
@@ -129,13 +136,16 @@ class TrackHandler(AbletonOSCHandler):
                 if slot is None:
                     raise RuntimeError("Kein freier Clip-Slot auf der Spur")
                 slot.create_clip(length)
+                disable_clip_loop(slot.clip)
                 track.duplicate_clip_to_arrangement(slot.clip, start_time)
                 slot.delete_clip()
             if clip is None:
                 clip = next((candidate for candidate in track.arrangement_clips
                              if abs(candidate.start_time - start_time) < 1e-6), None)
-            if clip is not None and name:
-                clip.name = name
+            if clip is not None:
+                disable_clip_loop(clip)
+                if name:
+                    clip.name = name
             return (start_time,)
 
         self.osc_server.add_handler("/live/track/create_arrangement_midi_clip",
