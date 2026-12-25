@@ -45,6 +45,13 @@ describe('afterwardsForEntry', () => {
     expect(afterwardsForEntry(entries, 't', song)).toBeUndefined();
   });
 
+  it('ausdrücklich leeres Danach blendet den Programmpunkt aus', () => {
+    expect(afterwardsForEntry(entries, 's', { ...song, afterwards: '' })).toBeUndefined();
+    const cleared: SetlistEntry = { entryId: 's', songId: 'a', overrides: { afterwards: '' } };
+    const list = JSON.parse(JSON.stringify(normalizeSetlistEntries([cleared, ...entries.slice(1)]))) as SetlistEntry[];
+    expect(afterwardsForEntry(list, 's', songWithOverrides(song, list[0]))).toBeUndefined();
+  });
+
   it('auch ein Song, der als Programmpunkt markiert ist', () => {
     const marked: SetlistEntry[] = [entries[0]!, { entryId: 'm', songId: 'a', asProgram: true, overrides: { notes: 'leise' } }, entries[1]!];
     expect(afterwardsForEntry(marked, 's', song, [song])).toBe(`${song.title} – leise`);

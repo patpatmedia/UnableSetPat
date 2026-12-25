@@ -625,14 +625,18 @@ function EntryRow({
           </div>
           <label className="block text-sm">
             <span className="text-xs uppercase tracking-wider text-stage-muted">
-              Danach (leer = Text des folgenden Programmpunkts)
+              Danach (nie ausgefüllt = Text des folgenden Programmpunkts, geleert = kein Danach)
             </span>
             <input
               defaultValue={song.afterwards ?? ''}
               placeholder="z. B. BEGRÜSSUNG – emotional begleiten, schon in G"
-              onBlur={(event) =>
-                patchOverrides({ afterwards: (event.target.value.trim() || undefined) as string })
-              }
+              onBlur={(event) => {
+                // Nur bei Änderung speichern: leeres Feld verlassen behält den Programmpunkt-Text,
+                // bewusst geleert bleibt es leer (`''`)
+                if (event.target.value.trim() !== (song.afterwards ?? '').trim()) {
+                  patchOverrides({ afterwards: event.target.value.trim() });
+                }
+              }}
               className="mt-1 w-full rounded-lg border border-stage-border bg-stage-surface-2 p-2 text-base sm:text-sm"
             />
           </label>

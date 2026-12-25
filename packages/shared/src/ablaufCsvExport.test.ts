@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { setlistToAblaufCsv } from './ablaufCsvExport.js';
 import { parseSectionNotesCell, setlistFromCsv } from './csvImport.js';
-import type { Setlist, SetlistEntry, Song } from './types.js';
+import { afterwardsForEntry, songWithOverrides, type Setlist, type SetlistEntry, type Song } from './types.js';
 
 function song(id: string, title: string, startBeat: number): Song {
   return { id, title, tags: [], startBeat, lengthBeats: 32, sections: [], autoplayNext: true, stopAfter: false };
@@ -71,6 +71,27 @@ describe('Ablauf-CSV zurückschreiben', () => {
       entries = setlistFromCsv(setlistToAblaufCsv({ ...setlist, entries }, live), live).entries;
       expect(shape(entries)).toEqual(before);
     }
+  });
+
+  it('ausdrücklich leeres Danach übersteht den Round-Trip („-" in der CSV)', () => {
+    const entries: SetlistEntry[] = [
+      { entryId: 'e1', songId: 'b@32', overrides: { afterwards: '' } },
+      { entryId: 'p1', kind: 'program', title: 'BEGRÜSSUNG' },
+      { entryId: 'e2', songId: 'c@64' },
+    ];
+    const csv = setlistToAblaufCsv({ ...setlist, entries }, songs);
+    expect(csv.split('\n')[1]).toBe('"";"01.2 Hört die Engel";"";"";"";"-";"";"";"";""');
+    const imported = setlistFromCsv(csv, songs).entries;
+    expect(shape(imported)).toEqual(shape(entries));
+    expect(afterwardsForEntry(imported, imported[0]!.entryId, songWithOverrides(songs[1]!, imported[0]))).toBeUndefined();
+  });
+
+  it('„-" in einer eigenen Ablauf-CSV: kein Danach, kein abgeleiteter Programmpunkt', () => {
+    const imported = setlistFromCsv('Titel;Danach\n01.2 Hört die Engel;-\n02_O holy Night;\n', songs).entries;
+    expect(shape(imported)).toEqual([
+      { songId: 'b@32', overrides: { afterwards: '' } },
+      { songId: 'c@64' },
+    ]);
   });
 
   it('Programmpunkt mit anderer Nummer wird nicht zum gleichnamigen Song', () => {
