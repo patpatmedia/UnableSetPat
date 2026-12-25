@@ -80,6 +80,9 @@ export function formatSectionNotesCell(notes: Record<string, string> | undefined
 
 /** Spalte „Stop": ja/x/1 → Playback hält am Songende an, nein/0 → läuft weiter. */
 const STOP_HEADERS = ['stop', 'stopp', 'anhalten'];
+/** Danach-Zelle für „ausdrücklich kein Danach" (`afterwards: ''`). */
+export const AFTERWARDS_NONE_CELL = '-';
+
 const YES = /^(ja|j|yes|y|x|1|true|stop|stopp)$/i;
 /** Spalte „Als Programm": ja → der Song wird als Programmpunkt angezeigt. */
 const AS_PROGRAM_HEADERS = ['als programm', 'als programmpunkt'];
@@ -336,6 +339,8 @@ function parseTable(csv: string): ParsedTable {
       const value = cells[index]?.trim();
       if (value) fields[field as Exclude<keyof CsvSongFields, 'stopAfter'>] = value;
     }
+    // „-" in Danach: ausdrücklich kein Danach (auch kein Programmpunkt als Ersatz)
+    if (fields.afterwards === AFTERWARDS_NONE_CELL) fields.afterwards = '';
     // ENDING: aus dem Arrangement lösen, wenn es keine eigene Ending-Angabe gibt
     if (fields.notes && !fields.ending) {
       const split = splitEnding(fields.notes);
@@ -740,7 +745,7 @@ export function entriesFromPlan(
       if (partNotes) overrides.notes = partNotes;
       // Stop und Danach gelten für das Ende der Gruppe, Stop=nein für alle Teile
       if (stopAfter === false || (stopAfter === true && last)) overrides.stopAfter = stopAfter;
-      if (afterwards && last) overrides.afterwards = afterwards;
+      if (afterwards !== undefined && last) overrides.afterwards = afterwards;
       const entry: SongSetlistEntry = { entryId: `imp-${entries.length}-${songId}`, songId };
       if (Object.keys(overrides).length > 0) entry.overrides = overrides;
       if (row.sectionNotes) entry.sectionNotes = { ...row.sectionNotes };

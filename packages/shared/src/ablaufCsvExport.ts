@@ -9,12 +9,13 @@
  *   Import keinen zweiten an (und die Stop-Spalte verhindert abgeleitete Stopps).
  * - `Als Programm`: „ja", wenn der Song als Programmpunkt angezeigt wird.
  * - `Sections`: `Intro: nur Klavier | Chorus#2: leise`.
+ * - `Danach` = „-": ausdrücklich kein Danach (statt des folgenden Programmpunkts).
  *
  * Felder, die es in der CSV nicht gibt (Farbe, Tags, Beschreibung, OSC …),
  * bleiben nur in der Setlist.
  */
 
-import { formatSectionNotesCell } from './csvImport.js';
+import { AFTERWARDS_NONE_CELL, formatSectionNotesCell } from './csvImport.js';
 import { isProgramEntry, type Setlist, type Song } from './types.js';
 
 export const ABLAUF_CSV_HEADER = [
@@ -58,7 +59,7 @@ export function setlistToAblaufCsv(setlist: Setlist, songs: Song[]): string {
         o.musicalKey,
         o.ending,
         o.notes,
-        o.afterwards,
+        o.afterwards === '' ? AFTERWARDS_NONE_CELL : o.afterwards,
         o.sheet,
         stop,
         formatSectionNotesCell(entry.sectionNotes),

@@ -80,7 +80,8 @@ export interface Song {
   ending?: string;
   /**
    * Was nach dem Song im Ablauf kommt (z. B. „BEGRÜSSUNG – emotional begleiten,
-   * schon in G"). Wird zum Songende hin groß eingeblendet.
+   * schon in G"). Wird zum Songende hin groß eingeblendet. Fehlt das Feld,
+   * gilt der folgende Programmpunkt; `''` heißt ausdrücklich „kein Danach".
    */
   afterwards?: string;
   /**
@@ -150,7 +151,8 @@ export function programEntryText(entry: Pick<ProgramSetlistEntry, 'title' | 'not
 /**
  * DANACH-Text eines Song-Eintrags: das Song-Feld `afterwards`, sonst die
  * direkt folgenden Programmpunkte der Setlist (bis einschließlich eines Songs,
- * der als Programmpunkt markiert ist).
+ * der als Programmpunkt markiert ist). Ein leeres `afterwards` (`''`) heißt
+ * ausdrücklich „kein Danach" — dann auch kein Programmpunkt als Ersatz.
  */
 export function afterwardsForEntry(
   entries: SetlistEntry[],
@@ -158,8 +160,7 @@ export function afterwardsForEntry(
   song: Song | undefined,
   songs: readonly Song[] = [],
 ): string | undefined {
-  const own = song?.afterwards?.trim();
-  if (own) return own;
+  if (song?.afterwards !== undefined) return song.afterwards.trim() || undefined;
   const index = entryId ? entries.findIndex((entry) => entry.entryId === entryId) : -1;
   if (index < 0) return undefined;
   const texts: string[] = [];

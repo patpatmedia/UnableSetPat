@@ -25,21 +25,24 @@ function updateEntry(setlist: Setlist, entryId: string, mutate: (entry: SetlistE
   });
 }
 
-/** Override am Song-Eintrag setzen; leerer Text entfernt ihn (Wert aus Live gilt wieder). */
-export function setSongOverride(
-  setlist: Setlist,
-  entryId: string,
-  key: 'description' | 'notes' | 'ending' | 'afterwards' | 'musicalKey',
-  value: string,
-): void {
-  updateEntry(setlist, entryId, (entry) => {
-    if (isProgramEntry(entry)) return entry;
-    const overrides = { ...entry.overrides };
-    const text = value.trim();
-    if (text) overrides[key] = text;
-    else delete overrides[key];
-    return { ...entry, overrides };
-  });
+type SongOverrideKey = 'description' | 'notes' | 'ending' | 'afterwards' | 'musicalKey';
+
+/**
+ * Override am Song-Eintrag setzen (rein, ohne Senden); leerer Text entfernt
+ * ihn (Wert aus Live gilt wieder). Ausnahme „Danach": leer heißt ausdrücklich
+ * „kein Danach" — sonst käme der Text des folgenden Programmpunkts zurück.
+ */
+export function withSongOverride(entry: SetlistEntry, key: SongOverrideKey, value: string): SetlistEntry {
+  if (isProgramEntry(entry)) return entry;
+  const overrides = { ...entry.overrides };
+  const text = value.trim();
+  if (text || key === 'afterwards') overrides[key] = text;
+  else delete overrides[key];
+  return { ...entry, overrides };
+}
+
+export function setSongOverride(setlist: Setlist, entryId: string, key: SongOverrideKey, value: string): void {
+  updateEntry(setlist, entryId, (entry) => withSongOverride(entry, key, value));
 }
 
 export function setProgramField(
